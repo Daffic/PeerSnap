@@ -2,6 +2,7 @@ package de.daffic.peersnap.session
 
 import android.content.Context
 import de.daffic.peersnap.data.AppDatabase
+import de.daffic.peersnap.media.EncryptedMediaStore
 import de.daffic.peersnap.expiry.ExpiryScheduler
 import de.daffic.peersnap.notification.MessageNotifier
 import de.daffic.peersnap.security.AppSecrets
@@ -28,6 +29,7 @@ object AppSessionFactory {
             scheduleExpiry = { ExpiryScheduler.schedule(app) },
             wipeAll = wipe::wipeAll,
             onNewMessage = MessageNotifier(app, settings)::notify,
+            mediaStore = EncryptedMediaStore(mediaDir(app)),
         )
     }
 }

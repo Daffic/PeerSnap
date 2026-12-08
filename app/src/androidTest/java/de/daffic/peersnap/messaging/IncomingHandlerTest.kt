@@ -156,7 +156,7 @@ class IncomingHandlerTest {
     // --- Callback für neue Texte ---
 
     private fun handlerWithCallback(seen: MutableList<String>) =
-        IncomingHandler(db, onNewText = { seen += it.alias }, clock = { now })
+        IncomingHandler(db, onNewMessage = { seen += it.alias }, clock = { now })
 
     @Test fun onNewText_isCalledOncePerNewText() = runBlocking {
         val seen = mutableListOf<String>()
@@ -190,8 +190,143 @@ class IncomingHandlerTest {
     }
 
     @Test fun throwingCallback_doesNotLoseTheMessage() = runBlocking {
-        val h = IncomingHandler(db, onNewText = { error("notification kaputt") }, clock = { now })
+        val h = IncomingHandler(db, onNewMessage = { error("notification kaputt") }, clock = { now })
         assertTrue(h.handle(alice, text(MessageId.random())))
         assertEquals(1, chat(aliceId).size)
+    }
+
+    // --- Medien ---
+
+    private val mediaDir by lazy { java.io.File(DbTestUtil.context.cacheDir, "media-test-${System.nanoTime()}") }
+    private val mediaStore by lazy { de.daffic.peersnap.media.EncryptedMediaStore(mediaDir) }
+    private val notified = mutableListOf<String>()
+    private fun mediaHandler() = IncomingHandler(db, onNewMessage = { notified += it.alias }, mediaStore = mediaStore, clock = { now })
+
+    @After fun cleanMedia() { mediaDir.deleteRecursively() }
+
+    private fun sha(b: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(b)
+    private fun payload(n: Int) = ByteArray(n) { (it * 31).toByte() }
+
+    private fun offerEnv(
+        id: ByteArray, plain: ByteArray,
+        kind: uniffi.peersnap_core.MediaKind = uniffi.peersnap_core.MediaKind.IMAGE,
+        source: uniffi.peersnap_core.MediaSource = uniffi.peersnap_core.MediaSource.CAMERA,
+        hash: ByteArray = sha(plain),
+    ) = encodeEnvelope(Envelope(id, EnvelopeBody.MediaOffer(kind, source, plain.size.toULong(), hash, 5000u)))
+
+    private fun chunkEnv(id: ByteArray, offset: Int, data: ByteArray) =
+        encodeEnvelope(Envelope(MessageId.random(), EnvelopeBody.MediaChunk(id, offset.toULong(), data)))
+
+    private suspend fun transfer(h: IncomingHandler, from: String, id: ByteArray, plain: ByteArray, chunk: Int = 200): List<Boolean> {
+        val results = mutableListOf(h.handle(from, offerEnv(id, plain)))
+        var pos = 0
+        while (pos < plain.size) {
+            val n = minOf(chunk, plain.size - pos)
+            results += h.handle(from, chunkEnv(id, pos, plain.copyOfRange(pos, pos + n)))
+            pos += n
+        }
+        return results
+    }
+
+    @Test fun media_isStoredEncrypted_withMetadata_andAllChunksAreAcked() = runBlocking {
+        val h = mediaHandler()
+        val id = MessageId.random()
+        val plain = payload(1000)
+        assertTrue(transfer(h, alice, id, plain).all { it })
+        val m = chat(aliceId).single()
+        assertEquals(MessageType.IMAGE, m.type)
+        assertEquals(de.daffic.peersnap.data.MediaSource.CAMERA, m.source)
+        assertEquals(Direction.INCOMING, m.direction)
+        assertEquals(MessageStatus.RECEIVED, m.status)
+        assertEquals(5000L, m.ttlMillis)
+        assertEquals(MessageId.toHex(id), m.messageId)
+        assertNull(m.openedAt)
+        val back = mediaStore.openStream(de.daffic.peersnap.media.StoredMedia(m.content, m.fileKey!!)).use { it.readBytes() }
+        assertTrue(plain.contentEquals(back))
+        assertEquals(listOf("Alice"), notified) // genau einmal, erst bei Vollständigkeit
+    }
+
+    @Test fun videoFromGallery_keepsKindAndSource() = runBlocking {
+        val h = mediaHandler()
+        val plain = payload(300)
+        val id = MessageId.random()
+        assertTrue(h.handle(alice, offerEnv(id, plain, uniffi.peersnap_core.MediaKind.VIDEO, uniffi.peersnap_core.MediaSource.GALLERY)))
+        assertTrue(h.handle(alice, chunkEnv(id, 0, plain)))
+        val m = chat(aliceId).single()
+        assertEquals(MessageType.VIDEO, m.type)
+        assertEquals(de.daffic.peersnap.data.MediaSource.GALLERY, m.source)
+    }
+
+    @Test fun nothingIsStoredOrNotified_beforeTheMediumIsComplete() = runBlocking {
+        val h = mediaHandler()
+        val id = MessageId.random()
+        val plain = payload(500)
+        assertTrue(h.handle(alice, offerEnv(id, plain)))
+        assertTrue(h.handle(alice, chunkEnv(id, 0, plain.copyOfRange(0, 200))))
+        assertTrue(chat(aliceId).isEmpty())
+        assertTrue(notified.isEmpty())
+    }
+
+    @Test fun gapInChunks_isNacked() = runBlocking {
+        val h = mediaHandler()
+        val id = MessageId.random()
+        val plain = payload(500)
+        h.handle(alice, offerEnv(id, plain))
+        assertFalse(h.handle(alice, chunkEnv(id, 200, plain.copyOfRange(200, 400))))
+    }
+
+    @Test fun wrongHash_isNacked_andLeavesNoMessageOrFile() = runBlocking {
+        val h = mediaHandler()
+        val id = MessageId.random()
+        val plain = payload(300)
+        assertTrue(h.handle(alice, offerEnv(id, plain, hash = sha(byteArrayOf(1)))))
+        assertFalse(h.handle(alice, chunkEnv(id, 0, plain)))
+        assertTrue(chat(aliceId).isEmpty())
+        assertTrue(mediaDir.listFiles().isNullOrEmpty())
+        assertTrue(notified.isEmpty())
+    }
+
+    @Test fun resendAfterLostFinalAck_isAcked_withoutDuplicate() = runBlocking {
+        val h = mediaHandler()
+        val id = MessageId.random()
+        val plain = payload(400)
+        assertTrue(transfer(h, alice, id, plain).all { it })
+        assertTrue(transfer(h, alice, id, plain).all { it }) // Sender wiederholt alles
+        assertEquals(1, chat(aliceId).size)
+        assertEquals(1, notified.size)
+        assertEquals(1, mediaDir.listFiles()!!.size)
+    }
+
+    @Test fun mediaFromUnknownPeer_isNacked() = runBlocking {
+        val h = mediaHandler()
+        val id = MessageId.random()
+        val plain = payload(100)
+        assertFalse(h.handle("c".repeat(64), offerEnv(id, plain)))
+        assertFalse(h.handle("c".repeat(64), chunkEnv(id, 0, plain)))
+    }
+
+    @Test fun withoutMediaStore_mediaIsNacked() = runBlocking {
+        val id = MessageId.random()
+        assertFalse(handler.handle(alice, offerEnv(id, payload(10))))
+        assertFalse(handler.handle(alice, chunkEnv(id, 0, payload(10))))
+    }
+
+    @Test fun sameMediaIdFromTwoContacts_areKeptApart() = runBlocking {
+        val h = mediaHandler()
+        val id = MessageId.random()
+        val a = payload(150)
+        val b = ByteArray(150) { 7 }
+        assertTrue(transfer(h, alice, id, a).all { it })
+        assertTrue(transfer(h, bob, id, b).all { it })
+        assertEquals(1, chat(aliceId).size)
+        assertEquals(1, chat(bobId).size)
+    }
+
+    @Test fun incomingMedium_getsReceiptRetryLikeText() = runBlocking {
+        val h = mediaHandler()
+        transfer(h, alice, MessageId.random(), payload(100))
+        val m = chat(aliceId).single()
+        db.messageDao().update(m.copy(openedAt = 50)) // wie nach der Ansicht
+        assertEquals(1, db.messageDao().getUnsentReceipts().size)
     }
 }

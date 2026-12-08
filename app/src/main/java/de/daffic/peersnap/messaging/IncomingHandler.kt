@@ -7,15 +7,19 @@ import de.daffic.peersnap.data.Contact
 import de.daffic.peersnap.data.Direction
 import de.daffic.peersnap.data.Message
 import de.daffic.peersnap.data.MessagePolicy
+import de.daffic.peersnap.data.MediaSource
 import de.daffic.peersnap.data.MessageStatus
+import de.daffic.peersnap.media.EncryptedMediaStore
 import de.daffic.peersnap.data.MessageType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import uniffi.peersnap_core.EnvelopeBody
+import uniffi.peersnap_core.MediaKind
 import uniffi.peersnap_core.MessageListener
 import uniffi.peersnap_core.decodeEnvelope
+import uniffi.peersnap_core.MediaSource as UniMediaSource
 
 /**
  * Verarbeitet eingehende Nachrichten des Rust-Kerns. `true` = gespeichert (Absender bekommt das Ack),
@@ -23,10 +27,20 @@ import uniffi.peersnap_core.decodeEnvelope
  */
 class IncomingHandler(
     private val db: AppDatabase,
-    /** Wird einmal pro neu gespeichertem Text aufgerufen (nicht bei Duplikaten, Receipts oder Fehlern). */
-    private val onNewText: (Contact) -> Unit = {},
+    /** Wird einmal pro neu gespeicherter Nachricht (Text oder vollständiges Medium) aufgerufen (nicht bei Duplikaten, Receipts oder Fehlern). */
+    private val onNewMessage: (Contact) -> Unit = {},
+    /** Ohne Medienspeicher werden Medien abgelehnt. */
+    mediaStore: EncryptedMediaStore? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : MessageListener {
+
+    private val media: MediaReceiver? = mediaStore?.let { store ->
+        MediaReceiver(
+            store,
+            alreadyStored = { contactId, id -> db.messageDao().getByMessageId(contactId, Direction.INCOMING, id) != null },
+            complete = ::storeMedia,
+        )
+    }
 
     /** Wird von einem Rust-Hintergrund-Thread aufgerufen. */
     override fun onMessage(peer: String, payload: ByteArray): Boolean = runBlocking { handle(peer, payload) }
@@ -39,15 +53,27 @@ class IncomingHandler(
         } else {
             when (val body = envelope.body) {
                 is EnvelopeBody.Text -> {
-                    if (storeText(contact.id, envelope.messageId, body)) notifyNewText(contact)
+                    if (storeText(contact.id, envelope.messageId, body)) notifyNewMessage(contact)
                     true
                 }
                 is EnvelopeBody.Receipt -> {
                     applyReceipt(contact.id, body)
                     true
                 }
-                // TODO(Paket 6.2): Medien entgegennehmen. Bis dahin ablehnen: der Sender behält sie im Postausgang.
-                is EnvelopeBody.MediaOffer, is EnvelopeBody.MediaChunk -> false
+                // Ohne Medienspeicher ablehnen: der Sender behält das Medium im Postausgang.
+                is EnvelopeBody.MediaOffer -> media?.onOffer(
+                    contact.id,
+                    envelope.messageId,
+                    MediaOfferInfo(body.kind, body.source, body.totalSize.toLong(), body.sha256, body.ttlMillis.toLong()),
+                ) ?: false
+                is EnvelopeBody.MediaChunk -> when (media?.onChunk(contact.id, body.mediaId, body.offset.toLong(), body.data)) {
+                    ChunkResult.COMPLETED -> {
+                        notifyNewMessage(contact)
+                        true
+                    }
+                    ChunkResult.ACCEPTED -> true
+                    ChunkResult.REJECTED, null -> false
+                }
             }
         }
     } catch (e: CancellationException) {
@@ -61,11 +87,33 @@ class IncomingHandler(
     }
 
     /** Eine fehlerhafte Benachrichtigung darf die bereits gespeicherte Nachricht nicht ablehnen. */
-    private fun notifyNewText(contact: Contact) {
+    private fun notifyNewMessage(contact: Contact) {
         try {
-            onNewText(contact)
+            onNewMessage(contact)
         } catch (e: Exception) {
             Log.w(TAG, "Benachrichtigung fehlgeschlagen: ${e.message}")
+        }
+    }
+
+    /** @return false, wenn die Nachricht schon existiert (dann gehört die neue Datei gelöscht). */
+    private suspend fun storeMedia(m: CompletedMedia): Boolean {
+        val message = Message(
+            contactId = m.contactId,
+            direction = Direction.INCOMING,
+            type = if (m.offer.kind == MediaKind.VIDEO) MessageType.VIDEO else MessageType.IMAGE,
+            source = if (m.offer.source == UniMediaSource.GALLERY) MediaSource.GALLERY else MediaSource.CAMERA,
+            status = MessageStatus.RECEIVED,
+            content = m.stored.path,
+            createdAt = clock(),
+            ttlMillis = m.offer.ttlMillis,
+            fileKey = m.stored.key,
+            messageId = m.mediaId,
+        )
+        return try {
+            db.messageDao().insert(message)
+            true
+        } catch (e: SQLiteConstraintException) {
+            false
         }
     }
 

@@ -5,6 +5,7 @@ import de.daffic.peersnap.AppContainer
 import de.daffic.peersnap.data.AppDatabase
 import de.daffic.peersnap.data.Contact
 import de.daffic.peersnap.expiry.ExpiryCleaner
+import de.daffic.peersnap.media.EncryptedMediaStore
 import de.daffic.peersnap.expiry.FileShredder
 import de.daffic.peersnap.expiry.OverwriteFileShredder
 import de.daffic.peersnap.messaging.IncomingHandler
@@ -39,6 +40,7 @@ class AppSession(
     private val shredder: FileShredder = OverwriteFileShredder(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val onNewMessage: (Contact) -> Unit = {},
+    private val mediaStore: EncryptedMediaStore? = null,
     private val startNode: suspend (identitySecret: ByteArray, listener: MessageListener) -> Node =
         { secret, listener -> uniffi.peersnap_core.startNode(secret, listener, NetworkMode.DEFAULT) },
 ) {
@@ -104,7 +106,8 @@ class AppSession(
         try {
             val cleaner = ExpiryCleaner(db.messageDao(), shredder)
             cleaner.run(clock())
-            val started = startNode(secrets.identitySecret, IncomingHandler(db, onNewText = onNewMessage, clock = clock))
+            mediaStore?.deletePartials() // Reste unterbrochener Übertragungen
+            val started = startNode(secrets.identitySecret, IncomingHandler(db, onNewMessage = onNewMessage, mediaStore = mediaStore, clock = clock))
             node = started
             for (contact in db.contactDao().getAll()) {
                 // Ein beschädigter Kontakt darf nicht den ganzen Start verhindern.
