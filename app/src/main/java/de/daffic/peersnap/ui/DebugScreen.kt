@@ -42,7 +42,6 @@ import de.daffic.peersnap.data.Message
 import de.daffic.peersnap.data.MessagePolicy
 import de.daffic.peersnap.data.MessageStatus
 import de.daffic.peersnap.data.MessageType
-import de.daffic.peersnap.messaging.Messenger
 import de.daffic.peersnap.network.NetworkMonitor
 import de.daffic.peersnap.network.NetworkStatus
 import de.daffic.peersnap.session.SessionState
@@ -58,7 +57,7 @@ import uniffi.peersnap_core.CoreException
 fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
     val db = state.db
     val contactService = remember(state) { ContactService(db, state.node) }
-    val messenger = remember(state) { Messenger(db, state.node) }
+    val messenger = state.messenger
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -74,13 +73,7 @@ fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
     }
     val network by monitor.status.collectAsState()
 
-    // Postausgang regelmäßig erneut versuchen (der echte Hintergrunddienst folgt in Paket 5).
-    LaunchedEffect(messenger) {
-        while (true) {
-            messenger.flush()
-            delay(10_000)
-        }
-    }
+    // Den Postausgang treibt der MessagingService (Foreground-Service).
 
     // imePadding: Die Tastatur darf Eingabefeld und Senden-Knopf nicht verdecken.
     Column(modifier.fillMaxSize().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

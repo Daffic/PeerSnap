@@ -1,6 +1,12 @@
 package de.daffic.peersnap
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import de.daffic.peersnap.service.MessagingService
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -36,6 +42,8 @@ import kotlinx.coroutines.launch
 // Platzhalter-UI für Paket 2: zeigt nur den Entsperr-Ablauf. Echte Screens kommen in Paket 8.
 class MainActivity : FragmentActivity() {
     private val session: AppSession get() = (application as PeerSnapApp).session
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* Dienst läuft auch ohne; nur die Anzeige fehlt */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,10 +64,23 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+        // Dienst nur im Vordergrund starten (Android erlaubt Foreground-Services nicht aus dem Hintergrund).
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                session.state.collect { if (it is SessionState.Unlocked) onUnlocked() }
+            }
+        }
         lifecycleScope.launch {
             session.unlock()
             if (session.state.value == SessionState.AuthRequired) showAuthPrompt()
         }
+    }
+
+    private fun onUnlocked() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        MessagingService.start(this)
     }
 
     private fun showAuthPrompt() {
