@@ -30,7 +30,7 @@ class MediaViewerTest {
         viewer = MediaViewer(db, clock = { now.get() })
     }
 
-    @After fun tearDown() { db.close() }
+    @After fun tearDown() { db.close(); files.deleteRecursively() }
 
     private suspend fun media(
         direction: Direction = Direction.INCOMING,
@@ -122,5 +122,57 @@ class MediaViewerTest {
     @Test fun video_behavesLikeImage() = runBlocking {
         val id = media(type = MessageType.VIDEO)
         assertNotNull(viewer.open(id)); assertNotNull(viewer.open(id)); assertNull(viewer.open(id))
+    }
+
+    // --- close: Datei nach der letzten Ansicht vernichten ---
+
+    private val files = java.io.File(DbTestUtil.context.cacheDir, "mv-${System.nanoTime()}").apply { mkdirs() }
+    private fun realFile(): java.io.File = java.io.File(files, "m-${System.nanoTime()}.enc").apply { writeBytes(ByteArray(50) { 1 }) }
+
+    @Test fun close_afterFirstView_keepsFile() = runBlocking {
+        val f = realFile()
+        val id = media(path = f.path)
+        viewer.open(id)
+        viewer.close(id)
+        assertEquals(true, f.exists())
+        assertNotNull(row(id).fileKey)
+    }
+
+    @Test fun close_afterLastView_destroysFile_andDropsKey_keepsRow() = runBlocking {
+        val f = realFile()
+        val id = media(path = f.path)
+        viewer.open(id); viewer.open(id)
+        assertEquals(true, f.exists()) // während der Ansicht noch da
+        viewer.close(id)
+        assertEquals(false, f.exists())
+        val m = row(id)
+        assertEquals("", m.content)
+        assertNull(m.fileKey)
+        assertEquals(2, m.viewCount)
+        assertNull(viewer.open(id))
+    }
+
+    @Test fun close_isIdempotent_andIgnoresUnsuitableMessages() = runBlocking {
+        val f = realFile()
+        val id = media(path = f.path, views = 2, openedAt = 10_000)
+        viewer.close(id); viewer.close(id)
+        assertEquals(false, f.exists())
+        viewer.close(999)
+        val out = media(direction = Direction.OUTGOING, path = "/x", views = 2)
+        viewer.close(out)
+        assertEquals("/x", row(out).content)
+        val text = media(type = MessageType.TEXT, path = "hi", views = 2)
+        viewer.close(text)
+        assertEquals("hi", row(text).content)
+    }
+
+    @Test fun close_whenShreddingFails_keepsFileReference() = runBlocking {
+        val failing = MediaViewer(db, shredder = object : de.daffic.peersnap.expiry.FileShredder {
+            override fun shred(path: String): Boolean = throw java.io.IOException("gesperrt")
+        }, clock = { now.get() })
+        val id = media(path = "/m/x.enc", views = 2, openedAt = 10_000)
+        failing.close(id)
+        assertEquals("/m/x.enc", row(id).content)
+        assertNotNull(row(id).fileKey)
     }
 }

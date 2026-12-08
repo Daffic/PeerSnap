@@ -123,4 +123,16 @@ class ExpiryCleanerTest {
         cleaner().run(now)
         assertEquals(0, cleaner().run(now))
     }
+
+    @Test fun deliveredOutgoingMedia_withoutFile_isRemovedWithoutTouchingFiles() = runBlocking {
+        val calls = mutableListOf<String>()
+        val spy = object : FileShredder { override fun shred(path: String): Boolean { calls += path; return false } }
+        val id = dao.insert(
+            DbTestUtil.message(cid, Direction.OUTGOING, MessageStatus.DELIVERED, openedAt = now - 5000, ttl = 1000)
+                .copy(type = MessageType.IMAGE, content = "", fileKey = null),
+        )
+        assertEquals(1, cleaner(spy).run(now))
+        assertNull(dao.getById(id))
+        assertTrue(calls.all { it.isEmpty() })
+    }
 }

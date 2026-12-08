@@ -100,7 +100,7 @@ fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
     val viewer = remember(state) { MediaViewer(db) }
     var viewing by remember { mutableStateOf<ViewableMedia?>(null) }
     viewing?.let { v ->
-        MediaViewerScreen(v, state.mediaStore ?: return@let, System::currentTimeMillis, onClose = { viewing = null }, modifier = modifier)
+        MediaViewerScreen(v, state.mediaStore ?: return@let, System::currentTimeMillis, onClose = { scope.launch { viewer.close(v.message.id) }; viewing = null }, modifier = modifier)
         return
     }
 

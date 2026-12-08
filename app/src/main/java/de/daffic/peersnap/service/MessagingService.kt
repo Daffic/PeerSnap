@@ -12,6 +12,7 @@ import android.os.IBinder
 import android.util.Log
 import de.daffic.peersnap.MainActivity
 import de.daffic.peersnap.PeerSnapApp
+import de.daffic.peersnap.AppContainer
 import de.daffic.peersnap.messaging.FlushLoop
 import de.daffic.peersnap.network.NetworkMonitor
 import de.daffic.peersnap.network.NetworkStatus
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -68,6 +70,14 @@ class MessagingService : Service() {
 
     private suspend fun runOutbox(state: SessionState.Unlocked): Unit = coroutineScope {
         val loop = FlushLoop(FLUSH_INTERVAL_MS, onError = { Log.w(TAG, "Flush fehlgeschlagen", it) }) {
+            // Abgelaufene Nachrichten zeitnah vernichten (der Worker läuft nur alle 15 Minuten).
+            try {
+                AppContainer.cleaner?.run()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Aufräumen fehlgeschlagen", e)
+            }
             state.messenger.flush()
         }
         val monitor = NetworkMonitor(this@MessagingService)
