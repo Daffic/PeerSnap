@@ -31,7 +31,7 @@ P2P-Messenger (Android), 1:1, Snapchat-ähnliche Logik. Kein zentraler Chat-Serv
 6. Medien: CameraX, Galerie-Kennzeichnung, Kompression, Chunk-Übertragung mit Resume, Einmal-Ansicht + Replay
 7. Schutz & Ablauf: FLAG_SECURE überall, Timer-Logik, sicheres Löschen
 8. UI: Kontaktliste, Chat, Pairing, Kamera, Postausgang
-9. Tests & Härtung: NAT (WLAN/Mobilfunk), Offline/Retry, Ablauflogik, Akku
+9. Tests & Härtung: NAT (WLAN/Mobilfunk: auf echten Geräten getestet, ok), Offline/Retry, Ablauflogik, Akku; Sperr-/Reset-Bildschirm im App-Stil (erledigt)
 10. Abschluss: App-Sperre, Signing, Release
 
 ## Paket 6: Medien (Teilschritte)

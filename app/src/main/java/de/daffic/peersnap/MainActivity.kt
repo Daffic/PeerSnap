@@ -38,6 +38,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import de.daffic.peersnap.session.AppSession
 import de.daffic.peersnap.session.SessionState
+import de.daffic.peersnap.ui.gate.GateScreen
 import de.daffic.peersnap.ui.shell.AppShell
 import de.daffic.peersnap.ui.theme.PeerSnapTheme
 import kotlinx.coroutines.launch
@@ -100,45 +101,5 @@ class MainActivity : FragmentActivity() {
             }
         }
         BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback).authenticate(info)
-    }
-}
-
-@Composable
-private fun GateScreen(
-    state: SessionState,
-    onUnlock: () -> Unit,
-    onReset: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        when (state) {
-            SessionState.Locked -> Text("Wird entsperrt …")
-            SessionState.AuthRequired -> {
-                Text("PeerSnap ist gesperrt.")
-                Button(onClick = onUnlock) { Text("Entsperren") }
-            }
-            SessionState.DeviceNotSecure ->
-                Text("Bitte richte zuerst eine Displaysperre (PIN, Muster oder Passwort) ein.")
-            SessionState.KeyInvalidated, SessionState.Corrupted -> {
-                var confirm by remember { mutableStateOf(false) }
-                Text("Die lokalen Daten sind nicht mehr lesbar (z. B. weil die Displaysperre entfernt wurde).")
-                Button(onClick = { confirm = true }) { Text("Zurücksetzen") }
-                if (confirm) {
-                    AlertDialog(
-                        onDismissRequest = { confirm = false },
-                        title = { Text("Alles löschen?") },
-                        text = { Text("Kontakte und Nachrichten gehen unwiederbringlich verloren.") },
-                        confirmButton = { TextButton(onClick = { confirm = false; onReset() }) { Text("Löschen") } },
-                        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Abbrechen") } },
-                    )
-                }
-            }
-            is SessionState.StartFailed -> Text("Start fehlgeschlagen: ${state.reason}")
-            is SessionState.Unlocked -> Text("Entsperrt.")
-        }
     }
 }
