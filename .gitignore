@@ -37,3 +37,8 @@ google-services.json
 # Rust-Build-Artefakte (erzeugt von scripts/build-core.sh)
 app/src/main/jniLibs/
 app/src/main/java/uniffi/
+
+# Signing (niemals committen)
+keystore.properties
+*.jks
+*.keystore

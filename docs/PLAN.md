@@ -32,7 +32,7 @@ P2P-Messenger (Android), 1:1, Snapchat-ähnliche Logik. Kein zentraler Chat-Serv
 7. Schutz & Ablauf: FLAG_SECURE überall, Timer-Logik, sicheres Löschen
 8. UI: Kontaktliste, Chat, Pairing, Kamera, Postausgang
 9. Tests & Härtung: NAT (WLAN/Mobilfunk: auf echten Geräten getestet, ok), Offline/Retry, Ablauflogik, Akku; Sperr-/Reset-Bildschirm im App-Stil (erledigt)
-10. Abschluss: App-Sperre, Signing, Release
+10. Abschluss: App-Sperre (erledigt, Zeit einstellbar, Standard bei jedem Öffnen), Signing und R8 (erledigt, siehe docs/RELEASE.md), Play-Richtlinien (Recherche in docs/RELEASE.md, vor Einreichung gegenprüfen)
 
 ## Paket 6: Medien (Teilschritte)
 
