@@ -1,6 +1,9 @@
 package de.daffic.peersnap.ui
 
 import android.Manifest
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableLongStateOf
+import android.os.SystemClock
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -89,6 +92,12 @@ private fun CameraContent(outputDir: File, withAudio: Boolean, onCaptured: (Capt
     var back by remember { mutableStateOf(true) }
     var recording by remember { mutableStateOf<Recording?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var mode by remember { mutableStateOf(CaptureMode.PHOTO) }
+    var elapsed by remember { mutableLongStateOf(0L) }
+    var startedAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(recording != null) {
+        while (recording != null) { elapsed = SystemClock.elapsedRealtime() - startedAt; delay(100) }
+    }
 
     DisposableEffect(back) {
         val future = ProcessCameraProvider.getInstance(context)
@@ -111,41 +120,43 @@ private fun CameraContent(outputDir: File, withAudio: Boolean, onCaptured: (Capt
 
     Box(modifier.fillMaxSize()) {
         AndroidView({ previewView }, Modifier.fillMaxSize())
-        Column(Modifier.align(Alignment.BottomCenter).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            error?.let { Text(it) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onClose) { Text("Abbrechen") }
-                TextButton(onClick = { back = !back }, enabled = recording == null) { Text("Kamera wechseln") }
-                Button(onClick = {
-                    val file = newFile(".jpg")
-                    imageCapture.takePicture(ImageCapture.OutputFileOptions.Builder(file).build(), executor, object : ImageCapture.OnImageSavedCallback {
-                        override fun onImageSaved(output: ImageCapture.OutputFileResults) = onCaptured(Capture(Uri.fromFile(file), false))
-                        override fun onError(e: ImageCaptureException) { file.delete(); error = "Foto fehlgeschlagen: ${e.message}" }
-                    })
-                }, enabled = recording == null) { Text("Foto") }
-                Button(onClick = {
-                    val active = recording
-                    if (active != null) {
-                        active.stop()
-                    } else {
+        CaptureControls(
+            mode = mode, recording = recording != null, elapsedMs = elapsed, error = error,
+            onMode = { mode = it; error = null },
+            onFlip = { back = !back },
+            onClose = onClose,
+            onShutter = {
+                error = null
+                val active = recording
+                when {
+                    mode == CaptureMode.PHOTO -> {
+                        val file = newFile(".jpg")
+                        imageCapture.takePicture(ImageCapture.OutputFileOptions.Builder(file).build(), executor, object : ImageCapture.OnImageSavedCallback {
+                            override fun onImageSaved(output: ImageCapture.OutputFileResults) = onCaptured(Capture(Uri.fromFile(file), false))
+                            override fun onError(e: ImageCaptureException) { file.delete(); error = "Foto fehlgeschlagen: ${e.message}" }
+                        })
+                    }
+                    active != null -> active.stop()
+                    else -> {
                         val file = newFile(".mp4")
                         val options = FileOutputOptions.Builder(file).setDurationLimitMillis(MAX_VIDEO_MILLIS).build()
                         var pending = videoCapture.output.prepareRecording(context, options)
                         if (withAudio) pending = pending.withAudioEnabled()
+                        startedAt = SystemClock.elapsedRealtime()
+                        elapsed = 0
                         recording = pending.start(executor) { event ->
                             if (event is VideoRecordEvent.Finalize) {
                                 recording = null
-                                if (event.hasError() && event.error != VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED) {
-                                    file.delete(); error = "Video fehlgeschlagen (Code ${event.error})"
-                                } else {
-                                    onCaptured(Capture(Uri.fromFile(file), true))
+                                when (val outcome = CaptureLogic.outcome(event.error)) {
+                                    RecordingOutcome.Success -> onCaptured(Capture(Uri.fromFile(file), true))
+                                    is RecordingOutcome.Failure -> { file.delete(); error = outcome.message }
                                 }
                             }
                         }
                     }
-                }) { Text(if (recording == null) "Video" else "Stopp") }
-            }
-        }
+                }
+            },
+        )
     }
 }
 

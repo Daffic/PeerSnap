@@ -27,12 +27,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,7 +67,11 @@ import de.daffic.peersnap.ui.chats.ChatBody
 import de.daffic.peersnap.ui.chats.ChatOverlay
 import de.daffic.peersnap.ui.copyToClipboard
 import de.daffic.peersnap.ui.describe
+import de.daffic.peersnap.ui.glass.DialogHost
+import de.daffic.peersnap.ui.glass.DialogHostState
 import de.daffic.peersnap.ui.glass.GlassRoutes
+import de.daffic.peersnap.ui.glass.GlassSheet
+import de.daffic.peersnap.ui.glass.LocalDialogHost
 import de.daffic.peersnap.ui.glass.glass
 import de.daffic.peersnap.ui.pairing.PairingChoice
 import de.daffic.peersnap.ui.pairing.QrPairingPanel
@@ -101,6 +103,8 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableStateOf(Tab.CHATS) }
     var openChatId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pairing by rememberSaveable { mutableStateOf(false) }
+    var stage by rememberSaveable { mutableStateOf(PairStage.CHOOSE) }
+    LaunchedEffect(pairing) { if (pairing) stage = PairStage.CHOOSE }
     var capturing by rememberSaveable { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<ViewableMedia?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -144,6 +148,8 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
     } ?: 0
     LaunchedEffect(openChatId, unopenedText) { openChatId?.let { if (unopenedText > 0) messenger.markChatOpened(it) } }
 
+    val dialogs = remember { DialogHostState() }
+    CompositionLocalProvider(LocalDialogHost provides dialogs) {
     Box(modifier.fillMaxSize()) {
         // Ein fester Glas-Hintergrund für alle Screens: nur Inhalt und Leisten gleiten ineinander.
         GlassRoutes(
@@ -202,24 +208,16 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
             Toast(error ?: banner, isError = error != null || network == NetworkStatus.BLOCKED)
         }
 
-        if (pairing) {
-            var stage by rememberSaveable { mutableStateOf(PairStage.CHOOSE) }
-            // Eigenes Fenster: FLAG_SECURE der Activity gilt dort nicht, deshalb hier ebenfalls sperren.
-            ModalBottomSheet(
-                onDismissRequest = { pairing = false; stage = PairStage.CHOOSE },
-                containerColor = MaterialTheme.colorScheme.surface,
-                properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
-            ) {
-                when (stage) {
-                    PairStage.CHOOSE -> PairingChoice(NfcAvailability.of(context) != NfcAvailability.UNSUPPORTED, onNfc = { stage = PairStage.NFC }, onQr = { stage = PairStage.QR })
-                    PairStage.NFC -> Column(Modifier.padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        TextButton(onClick = { stage = PairStage.CHOOSE }, modifier = Modifier.align(Alignment.Start)) { Text("‹ Zurück") }
-                        PairingSection(state.node.publicKey(), contacts) { key, alias -> runCatching { contactService.add(key, alias, verified = true) }.exceptionOrNull()?.let(::describe) }
-                    }
-                    PairStage.QR -> Column(Modifier.padding(horizontal = 20.dp)) {
-                        TextButton(onClick = { stage = PairStage.CHOOSE }) { Text("‹ Zurück") }
-                        QrPairingPanel(state.node.publicKey(), contacts, { key, alias -> runCatching { contactService.add(key, alias, verified = true) }.exceptionOrNull()?.let(::describe) }) { onCode -> QrScanner(onCode) }
-                    }
+        GlassSheet(pairing, { pairing = false }) {
+            when (stage) {
+                PairStage.CHOOSE -> PairingChoice(NfcAvailability.of(context) != NfcAvailability.UNSUPPORTED, onNfc = { stage = PairStage.NFC }, onQr = { stage = PairStage.QR })
+                PairStage.NFC -> Column(Modifier.padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    TextButton(onClick = { stage = PairStage.CHOOSE }, modifier = Modifier.align(Alignment.Start)) { Text("‹ Zurück") }
+                    PairingSection(state.node.publicKey(), contacts) { key, alias -> runCatching { contactService.add(key, alias, verified = true) }.exceptionOrNull()?.let(::describe) }
+                }
+                PairStage.QR -> Column(Modifier.padding(horizontal = 20.dp)) {
+                    TextButton(onClick = { stage = PairStage.CHOOSE }) { Text("‹ Zurück") }
+                    QrPairingPanel(state.node.publicKey(), contacts, { key, alias -> runCatching { contactService.add(key, alias, verified = true) }.exceptionOrNull()?.let(::describe) }) { onCode -> QrScanner(onCode) }
                 }
             }
         }
@@ -249,6 +247,9 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                 MediaViewerScreen(v, store, System::currentTimeMillis, onClose = { scope.launch { viewer.close(v.message.id) }; viewing = null })
             }
         }
+        // Dialoge liegen über allem, auch über Betrachter und Kamera.
+        DialogHost(dialogs)
+    }
     }
 }
 

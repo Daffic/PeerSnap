@@ -21,6 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.ColumnScope
+import de.daffic.peersnap.ui.glass.HostedDialog
+import de.daffic.peersnap.ui.glass.glass
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,37 +53,48 @@ fun AppDialog(
     dismissLabel: String = "Abbrechen",
     content: @Composable () -> Unit,
 ) {
-    // Eigenes Fenster: FLAG_SECURE der Activity gilt dort nicht, deshalb hier ebenfalls sperren.
+    val card: @Composable (Modifier) -> Unit = { base ->
+        Column(
+            Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .then(base)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            content()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onDismiss, modifier = Modifier.testTag(dismissTag)) { Text(dismissLabel) }
+                Box(
+                    Modifier
+                        .testTag(confirmTag)
+                        .clip(RoundedCornerShape(50))
+                        .background(Brush.linearGradient(if (destructive) listOf(Color(0xFFFF5C7A), Pink) else listOf(Violet, Cyan)))
+                        .clickable(role = Role.Button, onClick = onConfirm)
+                        .padding(horizontal = 22.dp, vertical = 11.dp),
+                ) { Text(confirmLabel, color = Color.White, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    }
+    val shape = RoundedCornerShape(30.dp)
+    // Bevorzugt im App-Fenster (Glas, FLAG_SECURE der Activity). Ohne Host als eigenes, gesichertes Fenster.
+    val hosted = HostedDialog(onDismiss) {
+        val colors = MaterialTheme.colorScheme
+        card(Modifier.glass(shape, 0.6f).background(colors.surface.copy(alpha = 0.6f)))
+    }
+    if (hosted) return
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn)) {
         val state = remember { MutableTransitionState(false).apply { targetState = true } }
         val colors = MaterialTheme.colorScheme
-        val shape = RoundedCornerShape(30.dp)
         AnimatedVisibility(state, enter = fadeIn() + scaleIn(spring(dampingRatio = 0.75f, stiffness = 500f), initialScale = 0.88f)) {
-            Column(
+            card(
                 Modifier
-                    .padding(horizontal = 24.dp)
-                    .widthIn(max = 420.dp)
-                    .fillMaxWidth()
                     .clip(shape)
                     .background(Brush.verticalGradient(listOf(colors.surface.copy(alpha = 0.98f), colors.surfaceVariant.copy(alpha = 0.98f))))
-                    .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.4f), Color.White.copy(alpha = 0.05f))), shape)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                content()
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onDismiss, modifier = Modifier.testTag(dismissTag)) { Text(dismissLabel) }
-                    Box(
-                        Modifier
-                            .testTag(confirmTag)
-                            .clip(RoundedCornerShape(50))
-                            .background(Brush.linearGradient(if (destructive) listOf(Color(0xFFFF5C7A), Pink) else listOf(Violet, Cyan)))
-                            .clickable(role = Role.Button, onClick = onConfirm)
-                            .padding(horizontal = 22.dp, vertical = 11.dp),
-                    ) { Text(confirmLabel, color = Color.White, fontWeight = FontWeight.SemiBold) }
-                }
-            }
+                    .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.4f), Color.White.copy(alpha = 0.05f))), shape),
+            )
         }
     }
 }

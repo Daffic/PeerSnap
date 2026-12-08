@@ -39,8 +39,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,6 +63,8 @@ import de.daffic.peersnap.chats.BubbleModel
 import de.daffic.peersnap.chats.MediaAction
 import de.daffic.peersnap.data.MessageType
 import de.daffic.peersnap.ui.glass.GlassHost
+import de.daffic.peersnap.ui.glass.GlassMenu
+import de.daffic.peersnap.ui.glass.MenuItem
 import de.daffic.peersnap.ui.pairing.AppDialog
 import de.daffic.peersnap.ui.glass.glass
 import de.daffic.peersnap.ui.theme.Cyan
@@ -130,8 +130,24 @@ fun BoxScope.ChatOverlay(
     onPick: () -> Unit,
     onDeleteContact: () -> Unit,
 ) {
-    TopBar(alias, contactKey, onBack, onDeleteContact, Modifier.align(Alignment.TopCenter))
+    var menu by remember { mutableStateOf(false) }
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    TopBar(alias, contactKey, onBack, onMenu = { menu = true }, Modifier.align(Alignment.TopCenter))
     InputBar(busy, onSend, onCamera, onPick, Modifier.align(Alignment.BottomCenter))
+    GlassMenu(menu, { menu = false }, listOf(MenuItem("Kontakt löschen", "menu-delete", destructive = true) { confirm = true }))
+    if (confirm) {
+        AppDialog(
+            title = "Kontakt löschen?",
+            onDismiss = { confirm = false },
+            confirmLabel = "Löschen",
+            onConfirm = { confirm = false; onDeleteContact() },
+            confirmTag = "delete-confirm",
+            dismissTag = "delete-cancel",
+            destructive = true,
+        ) {
+            Text("$alias und alle Nachrichten und Medien dieses Chats werden unwiderruflich gelöscht.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable
@@ -193,9 +209,7 @@ private fun MediaButton(id: Long, label: String, onMedia: (Long) -> Unit) {
 }
 
 @Composable
-private fun TopBar(alias: String, key: String, onBack: () -> Unit, onDelete: () -> Unit, modifier: Modifier) {
-    var menu by remember { mutableStateOf(false) }
-    var confirm by rememberSaveable { mutableStateOf(false) }
+private fun TopBar(alias: String, key: String, onBack: () -> Unit, onMenu: () -> Unit, modifier: Modifier) {
     Row(
         modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().glass(RoundedCornerShape(28.dp)).padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -203,25 +217,7 @@ private fun TopBar(alias: String, key: String, onBack: () -> Unit, onDelete: () 
         IconTap(Modifier.testTag("back"), onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
         Avatar(alias, key, size = 38.dp)
         Text(alias, Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Box {
-            IconTap(Modifier.testTag("menu"), onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Menü") }
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem(text = { Text("Kontakt löschen") }, onClick = { menu = false; confirm = true })
-            }
-        }
-    }
-    if (confirm) {
-        AppDialog(
-            title = "Kontakt löschen?",
-            onDismiss = { confirm = false },
-            confirmLabel = "Löschen",
-            onConfirm = { confirm = false; onDelete() },
-            confirmTag = "delete-confirm",
-            dismissTag = "delete-cancel",
-            destructive = true,
-        ) {
-            Text("$alias und alle Nachrichten und Medien dieses Chats werden unwiderruflich gelöscht.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        IconTap(Modifier.testTag("menu"), onClick = onMenu) { Icon(Icons.Default.MoreVert, "Menü") }
     }
 }
 
