@@ -30,6 +30,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.DelicateCoroutinesApi
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import de.daffic.peersnap.PeerSnapApp
 import de.daffic.peersnap.chats.ChatBubbles
 import de.daffic.peersnap.chats.ChatSummaries
 import de.daffic.peersnap.chats.Outbox
@@ -108,6 +113,11 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
     LaunchedEffect(pairing) { if (pairing) stage = PairStage.CHOOSE }
     var capturing by rememberSaveable { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<ViewableMedia?>(null) }
+    // Verschwindet die Oberfläche (App-Sperre) während einer Ansicht, muss diese trotzdem sauber enden (ggf. Datei vernichten).
+    val latestViewing by rememberUpdatedState(viewing)
+    DisposableEffect(viewer) {
+        onDispose { latestViewing?.let { v -> @OptIn(DelicateCoroutinesApi::class) GlobalScope.launch(Dispatchers.IO) { viewer.close(v.message.id) } } }
+    }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(error) { if (error != null) { delay(4_000); error = null } }
@@ -150,6 +160,8 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
     } ?: 0
     LaunchedEffect(openChatId, unopenedText) { openChatId?.let { if (unopenedText > 0) messenger.markChatOpened(it) } }
 
+    val app = context.applicationContext as PeerSnapApp
+    var lockTimeout by remember { mutableStateOf(app.settings.lockTimeoutMillis) }
     val dialogs = remember { DialogHostState() }
     CompositionLocalProvider(LocalDialogHost provides dialogs) {
     Box(modifier.fillMaxSize()) {
@@ -163,7 +175,7 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                     AnimatedContent(tab, transitionSpec = { fadeIn(spring(stiffness = 300f)) + scaleIn(initialScale = 0.96f) togetherWith fadeOut() + scaleOut(targetScale = 0.96f) }, label = "tab") { current ->
                         when (current) {
                             Tab.CHATS -> ChatListScreen(summaries, now, onOpen = { openChatId = it }, onPair = { pairing = true })
-                            Tab.SETTINGS -> SettingsScreen(state.node.publicKey(), onCopyKey = { copyToClipboard(context, "PeerSnap-Key", state.node.publicKey()) }, outbox = outbox)
+                            Tab.SETTINGS -> SettingsScreen(state.node.publicKey(), onCopyKey = { copyToClipboard(context, "PeerSnap-Key", state.node.publicKey()) }, outbox = outbox, lockTimeout = lockTimeout, onLockTimeout = { lockTimeout = it; app.settings.lockTimeoutMillis = it })
                         }
                     }
                 } else {
@@ -193,7 +205,7 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                         onBack = { openChatId = null },
                         onSend = { text -> scope.launch { error = runCatching { messenger.sendText(contact.id, text) }.exceptionOrNull()?.let(::describe) } },
                         onCamera = { capturing = true },
-                        onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                        onPick = { app.appLock.expectReturn(); picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
                         onDeleteContact = { scope.launch { contactService.remove(contact.id); openChatId = null } },
                         ttlMillis = contact.ttlMillis,
                         onSetTtl = { ttl -> scope.launch { contactService.setTtl(contact.id, ttl) } },

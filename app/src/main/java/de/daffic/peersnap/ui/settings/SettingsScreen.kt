@@ -27,7 +27,7 @@ import de.daffic.peersnap.ui.glass.glass
 
 /** Einstellungs-Tab: eigener Key, Benachrichtigungen, Akku/Autostart. */
 @Composable
-fun SettingsScreen(ownKey: String, onCopyKey: () -> Unit, modifier: Modifier = Modifier, outbox: List<OutboxItem> = emptyList()) {
+fun SettingsScreen(ownKey: String, onCopyKey: () -> Unit, modifier: Modifier = Modifier, outbox: List<OutboxItem> = emptyList(), lockTimeout: Long = 0L, onLockTimeout: (Long) -> Unit = {}) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
         Modifier.widthIn(max = ContentMaxWidth).fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
@@ -40,6 +40,7 @@ fun SettingsScreen(ownKey: String, onCopyKey: () -> Unit, modifier: Modifier = M
             Text(ownKey, style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onCopyKey, modifier = Modifier.testTag("copy-key")) { Text("Key kopieren") }
         }
+        GlassCard { AppLockCard(lockTimeout, onLockTimeout) }
         GlassCard { OutboxCard(outbox) }
         GlassCard {
             Text("Benachrichtigungen & Betrieb", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

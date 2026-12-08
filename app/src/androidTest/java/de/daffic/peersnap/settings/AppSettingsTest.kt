@@ -2,7 +2,9 @@ package de.daffic.peersnap.settings
 
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -28,5 +30,23 @@ class AppSettingsTest {
         assertFalse(AppSettings(context, prefsName).autostartHintDismissed)
         AppSettings(context, prefsName).autostartHintDismissed = true
         assertTrue(AppSettings(context, prefsName).autostartHintDismissed)
+    }
+
+    @Test fun lockTimeout_defaultsToEveryOpening_andPersists() {
+        assertEquals(0L, AppSettings(context, prefsName).lockTimeoutMillis)
+        AppSettings(context, prefsName).lockTimeoutMillis = 5 * 60_000L
+        assertEquals(5 * 60_000L, AppSettings(context, prefsName).lockTimeoutMillis)
+    }
+
+    @Test fun lockTimeout_rejectsValuesOutsideTheOptions() {
+        val settings = AppSettings(context, prefsName)
+        assertThrows(IllegalArgumentException::class.java) { settings.lockTimeoutMillis = 7_000L }
+        assertThrows(IllegalArgumentException::class.java) { settings.lockTimeoutMillis = -1L }
+        assertEquals(0L, settings.lockTimeoutMillis)
+    }
+
+    @Test fun lockTimeout_corruptStoredValue_fallsBackToStrictest() {
+        context.getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit().putLong("lock_timeout_millis", 99_999_999L).commit()
+        assertEquals(0L, AppSettings(context, prefsName).lockTimeoutMillis)
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import de.daffic.peersnap.chats.TtlOptions
+import de.daffic.peersnap.ui.ChoiceRow
 import de.daffic.peersnap.ui.pairing.AppDialog
 
 /** Auswahl der Lebensdauer. Tags: `ttl-<millis>` je Option, `ttl-default` für "Standard". [onPick] liefert null für den Standard. */
@@ -35,19 +36,8 @@ fun TtlDialog(current: Long?, default: Long, onPick: (Long?) -> Unit, onDismiss:
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            TtlOptions.all.forEach { ttl -> Option("ttl-$ttl", TtlOptions.label(ttl), current == ttl) { onPick(ttl); onDismiss() } }
-            Option("ttl-default", "Standard (${TtlOptions.label(default)})", current == null) { onPick(null); onDismiss() }
+            TtlOptions.all.forEach { ttl -> ChoiceRow("ttl-$ttl", TtlOptions.label(ttl), current == ttl) { onPick(ttl); onDismiss() } }
+            ChoiceRow("ttl-default", "Standard (${TtlOptions.label(default)})", current == null) { onPick(null); onDismiss() }
         }
-    }
-}
-
-@Composable
-private fun Option(tag: String, label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().testTag(tag).selectable(selected, role = Role.RadioButton, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected, onClick = null, modifier = Modifier.padding(end = 12.dp, top = 10.dp, bottom = 10.dp))
-        Text(label)
     }
 }
