@@ -1,11 +1,13 @@
 // Proc-Macro-Variante von UniFFI: Annotationen statt separater .udl-Datei.
 uniffi::setup_scaffolding!();
 
+mod envelope;
 mod error;
 mod identity;
 mod node;
 mod proto;
 
+pub use envelope::{decode_envelope, encode_envelope, Envelope, EnvelopeBody, ReceiptKind};
 pub use error::CoreError;
 pub use identity::public_key_from_secret;
 pub use node::{start_node, start_node_with, MessageListener, NetworkMode, Node, NodeOptions};

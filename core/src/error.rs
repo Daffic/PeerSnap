@@ -15,6 +15,8 @@ pub enum CoreError {
     Offline,
     #[error("Kontakt hat die Nachricht abgelehnt")]
     Rejected,
+    #[error("ungültiges Nachrichtenformat: {0}")]
+    InvalidEnvelope(String),
     #[error("Protokollfehler: {0}")]
     Protocol(String),
     #[error("Node ist beendet")]
