@@ -23,6 +23,7 @@ object PairingApdu {
     val SW_OK: ByteArray = byteArrayOf(0x90.toByte(), 0x00)
     val SW_UNKNOWN_AID: ByteArray = byteArrayOf(0x6A, 0x82.toByte())
     val SW_WRONG_LENGTH: ByteArray = byteArrayOf(0x67, 0x00)
+    val SW_CONDITIONS_NOT_SATISFIED: ByteArray = byteArrayOf(0x69, 0x85.toByte())
     val SW_INS_NOT_SUPPORTED: ByteArray = byteArrayOf(0x6D, 0x00)
 
     fun selectCommand(): ByteArray = SELECT_HEADER + byteArrayOf(AID.size.toByte()) + AID
@@ -32,6 +33,9 @@ object PairingApdu {
             apdu.copyOfRange(0, SELECT_HEADER.size).contentEquals(SELECT_HEADER) &&
             apdu[4].toInt() == AID.size &&
             apdu.copyOfRange(5, 5 + AID.size).contentEquals(AID)
+
+    fun isExchange(apdu: ByteArray): Boolean =
+        apdu.size >= 2 && apdu[0] == CLA_EXCHANGE && apdu[1] == INS_EXCHANGE
 
     fun exchangeCommand(ownKeyHex: String): ByteArray {
         val payload = payload(ownKeyHex)
