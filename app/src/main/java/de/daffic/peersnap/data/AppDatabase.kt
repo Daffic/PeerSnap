@@ -4,15 +4,29 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
-@Database(entities = [Contact::class, Message::class], version = 1)
+@Database(entities = [Contact::class, Message::class], version = 2)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun contactDao(): ContactDao
     abstract fun messageDao(): MessageDao
 
     companion object {
         const val DEFAULT_NAME = "peersnap.db"
+
+        /** Fügt `messageId` hinzu; bestehende Zeilen bekommen eine zufällige ID. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN messageId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE messages SET messageId = lower(hex(randomblob(16)))")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_messages_contactId_direction_messageId " +
+                        "ON messages (contactId, direction, messageId)",
+                )
+            }
+        }
 
         /**
          * Öffnet die mit [passphrase] verschlüsselte Datenbank.
@@ -27,7 +41,7 @@ abstract class AppDatabase : RoomDatabase() {
             } else {
                 Room.databaseBuilder(app, AppDatabase::class.java, name)
             }
-            return builder.openHelperFactory(factory).build()
+            return builder.openHelperFactory(factory).addMigrations(MIGRATION_1_2).build()
         }
     }
 }

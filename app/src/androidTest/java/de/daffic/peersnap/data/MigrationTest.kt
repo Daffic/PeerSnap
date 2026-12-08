@@ -1,0 +1,75 @@
+package de.daffic.peersnap.data
+
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.platform.app.InstrumentationRegistry
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+class MigrationTest {
+    private val name = "migration-test.db"
+
+    @Before fun loadSqlcipher() = System.loadLibrary("sqlcipher")
+
+    @get:Rule val helper = MigrationTestHelper(
+        InstrumentationRegistry.getInstrumentation(),
+        AppDatabase::class.java,
+        emptyList(),
+        SupportOpenHelperFactory(DbTestUtil.passphrase),
+    )
+
+    @Test fun migrate1To2_keepsRows_andAssignsUniqueMessageIds() {
+        helper.createDatabase(name, 1).apply {
+            execSQL("INSERT INTO contacts (id, publicKey, alias, pairedAt, verified) VALUES (1, 'pk', 'A', 0, 1)")
+            for (i in 1..3) {
+                execSQL(
+                    "INSERT INTO messages (id, contactId, direction, type, status, content, createdAt, ttlMillis, viewCount, retryCount) " +
+                        "VALUES ($i, 1, 'OUTGOING', 'TEXT', 'PENDING', 'm$i', $i, 1000, 0, 0)",
+                )
+            }
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(name, 2, true, AppDatabase.MIGRATION_1_2)
+
+        val ids = mutableListOf<String>()
+        db.query("SELECT content, messageId FROM messages ORDER BY id").use { c ->
+            while (c.moveToNext()) {
+                assertTrue(c.getString(0).startsWith("m"))
+                ids += c.getString(1)
+            }
+        }
+        assertEquals(3, ids.size)
+        assertEquals(3, ids.toSet().size)
+        assertTrue(ids.all { it.length == 32 && it.all { ch -> ch in "0123456789abcdef" } })
+    }
+
+    @Test fun migrate1To2_onEmptyDatabase_works() {
+        helper.createDatabase(name, 1).close()
+        helper.runMigrationsAndValidate(name, 2, true, AppDatabase.MIGRATION_1_2).close()
+    }
+
+    @Test fun migratedDatabase_opensWithRoom_andEnforcesUniqueness() {
+        helper.createDatabase(name, 1).apply {
+            execSQL("INSERT INTO contacts (id, publicKey, alias, pairedAt, verified) VALUES (1, 'pk', 'A', 0, 1)")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 2, true, AppDatabase.MIGRATION_1_2).close()
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val room = AppDatabase.create(ctx, DbTestUtil.passphrase, name)
+        try {
+            kotlinx.coroutines.runBlocking {
+                val m = DbTestUtil.message(1).copy(messageId = "x".repeat(32))
+                room.messageDao().insert(m)
+                val dup = runCatching { room.messageDao().insert(m.copy()) }
+                assertTrue(dup.isFailure)
+            }
+        } finally {
+            room.close()
+            ctx.deleteDatabase(name)
+        }
+    }
+}

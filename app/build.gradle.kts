@@ -34,6 +34,8 @@ android {
     buildFeatures {
         compose = true
     }
+    // Schema-Snapshots für Room-Migrationstests
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
 }
 
 dependencies {
@@ -57,6 +59,9 @@ dependencies {
     implementation(libs.androidx.biometric)
     testImplementation(libs.junit)
     androidTestImplementation(libs.work.testing)
+    androidTestImplementation(libs.room.testing)
+    // Room-Testing braucht >= 1.8; AGP gleicht den Test-Classpath an die App an, daher hier anheben.
+    debugImplementation(libs.kotlinx.serialization.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

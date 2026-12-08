@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import de.daffic.peersnap.messaging.MessageId
 
 enum class Direction { INCOMING, OUTGOING }
 
@@ -37,7 +38,11 @@ enum class MessageStatus {
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("contactId")],
+    indices = [
+        Index("contactId"),
+        // Entdoppeln: dieselbe Nachricht (Wiederholung nach verlorenem Ack) wird nur einmal gespeichert.
+        Index(value = ["contactId", "direction", "messageId"], unique = true),
+    ],
 )
 data class Message(
     @PrimaryKey(autoGenerate = true)
@@ -58,4 +63,6 @@ data class Message(
     val lastAttemptAt: Long? = null,
     /** Hex-codierter 256-Bit-Schlüssel der verschlüsselten Mediendatei; null bei Text. Löschen der Zeile = Löschen des Schlüssels. */
     val fileKey: String? = null,
+    /** Ende-zu-Ende-ID aus dem Envelope (32 Hex-Zeichen); identisch bei Sender und Empfänger. */
+    val messageId: String = MessageId.newHex(),
 )
