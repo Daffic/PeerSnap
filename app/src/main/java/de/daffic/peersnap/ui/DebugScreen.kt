@@ -3,6 +3,7 @@ package de.daffic.peersnap.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,6 +42,8 @@ import de.daffic.peersnap.data.Message
 import de.daffic.peersnap.data.MessagePolicy
 import de.daffic.peersnap.data.MessageStatus
 import de.daffic.peersnap.messaging.Messenger
+import de.daffic.peersnap.network.NetworkMonitor
+import de.daffic.peersnap.network.NetworkStatus
 import de.daffic.peersnap.session.SessionState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,6 +66,13 @@ fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
     var error by remember { mutableStateOf<String?>(null) }
     val selected = contacts.firstOrNull { it.id == selectedId }
 
+    val monitor = remember { NetworkMonitor(context) }
+    DisposableEffect(monitor) {
+        monitor.start()
+        onDispose { monitor.stop() }
+    }
+    val network by monitor.status.collectAsState()
+
     // Postausgang regelmäßig erneut versuchen (der echte Hintergrunddienst folgt in Paket 5).
     LaunchedEffect(messenger) {
         while (true) {
@@ -72,6 +83,13 @@ fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
 
     // imePadding: Die Tastatur darf Eingabefeld und Senden-Knopf nicht verdecken.
     Column(modifier.fillMaxSize().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (network) {
+            NetworkStatus.BLOCKED -> NetworkBanner(
+                "Netzzugriff für die App gesperrt. Einstellungen → Apps → PeerSnap → Netzwerkzugriff erlauben."
+            )
+            NetworkStatus.OFFLINE -> NetworkBanner("Kein Netzwerk. Nachrichten werden später gesendet.")
+            NetworkStatus.ONLINE -> Unit
+        }
         val ownKey = state.node.publicKey()
         Text("Mein Key", style = MaterialTheme.typography.labelMedium)
         Text(ownKey, style = MaterialTheme.typography.bodySmall)
@@ -171,4 +189,17 @@ private fun describe(e: Throwable): String = when (e) {
 
 private fun copy(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("PeerSnap-Key", text))
+}
+
+@Composable
+private fun NetworkBanner(text: String) {
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.onErrorContainer,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(12.dp),
+    )
 }
