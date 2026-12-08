@@ -118,7 +118,17 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
         if (uri != null && id != null) enqueue(id) { mediaSender.enqueuePicked(id, uri) }
     }
 
-    BackHandler(enabled = viewing == null && !capturing && openChatId != null) { openChatId = null }
+    // Zurück schließt immer die oberste Ebene (Ansicht, Kamera, Pairing, Chat, Einstellungen).
+    val nav = NavState(tab, openChatId, pairing, capturing, viewing != null)
+    BackHandler(enabled = BackNavigation.onBack(nav) != null) {
+        val next = BackNavigation.onBack(nav) ?: return@BackHandler
+        if (nav.viewing && !next.viewing) viewing?.let { v -> scope.launch { viewer.close(v.message.id) } }
+        viewing = if (next.viewing) viewing else null
+        capturing = next.capturing
+        pairing = next.pairing
+        openChatId = next.openChatId
+        tab = next.tab
+    }
 
     // Ungeöffneten Text als geöffnet markieren, solange der Chat sichtbar ist (auch für neu eintreffende).
     val unopenedText = openChatId?.let { id ->

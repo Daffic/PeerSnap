@@ -104,12 +104,6 @@ fun SecureWindow() {
     }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
 internal fun formatRemaining(seconds: Long): String = when {
     seconds >= 3600 -> "${seconds / 3600} h ${(seconds % 3600) / 60} min"
     seconds >= 60 -> "${seconds / 60} min ${seconds % 60} s"

@@ -1,6 +1,5 @@
 package de.daffic.peersnap.ui
 
-import android.app.Activity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -38,7 +37,7 @@ fun PairingSection(
     onAdd: suspend (publicKey: String, alias: String) -> String?, // liefert Fehlertext oder null
 ) {
     val context = LocalContext.current
-    val activity = context as Activity
+    val activity = remember(context) { context.findActivity() }
     val scope = rememberCoroutineScope()
     val availability = remember { NfcAvailability.of(context) }
 
@@ -50,7 +49,7 @@ fun PairingSection(
 
     val currentContacts by rememberUpdatedState(contacts)
     // Der Coordinator läuft nur, solange der Abschnitt aktiv ist (Reader/Karte nur im Vordergrund).
-    val coordinator = remember(active) { if (active) PairingCoordinator(activity, ownKey, scope) else null }
+    val coordinator = remember(active) { if (active && activity != null) PairingCoordinator(activity, ownKey, scope) else null }
     DisposableEffect(coordinator) {
         coordinator?.start()
         onDispose { coordinator?.stop() }

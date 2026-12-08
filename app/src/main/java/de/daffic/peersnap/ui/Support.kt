@@ -21,3 +21,13 @@ internal fun describe(e: Throwable): String = when (e) {
 internal fun copyToClipboard(context: Context, label: String, text: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
 }
+
+/**
+ * Die Activity hinter einem Context. In Dialogen und Bottom-Sheets ist `LocalContext` nur ein
+ * ContextWrapper, ein direkter Cast auf Activity stürzt dort ab.
+ */
+internal tailrec fun Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
