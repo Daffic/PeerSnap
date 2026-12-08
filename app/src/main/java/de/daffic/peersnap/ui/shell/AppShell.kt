@@ -70,6 +70,8 @@ import de.daffic.peersnap.ui.describe
 import de.daffic.peersnap.ui.glass.GlassRoutes
 import de.daffic.peersnap.ui.glass.glass
 import de.daffic.peersnap.ui.pairing.PairingChoice
+import de.daffic.peersnap.ui.pairing.QrPairingPanel
+import de.daffic.peersnap.ui.pairing.QrScanner
 import de.daffic.peersnap.ui.settings.SettingsScreen
 import java.io.File
 import kotlinx.coroutines.delay
@@ -207,7 +209,10 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                         TextButton(onClick = { stage = PairStage.CHOOSE }, modifier = Modifier.align(Alignment.Start)) { Text("‹ Zurück") }
                         PairingSection(state.node.publicKey(), contacts) { key, alias -> runCatching { contactService.add(key, alias, verified = true) }.exceptionOrNull()?.let(::describe) }
                     }
-                    PairStage.QR -> Box(Modifier.padding(20.dp)) { Text("QR-Code folgt im nächsten Schritt.") }
+                    PairStage.QR -> Column(Modifier.padding(horizontal = 20.dp)) {
+                        TextButton(onClick = { stage = PairStage.CHOOSE }) { Text("‹ Zurück") }
+                        QrPairingPanel(state.node.publicKey(), contacts, { key, alias -> runCatching { contactService.add(key, alias, verified = true) }.exceptionOrNull()?.let(::describe) }) { onCode -> QrScanner(onCode) }
+                    }
                 }
             }
         }

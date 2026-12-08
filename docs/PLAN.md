@@ -51,7 +51,7 @@ Resume: Der Sender merkt sich den zuletzt bestätigten Offset. Chunks mit bereit
 Design: modern, schlicht, Glas-Optik (Unschärfe + Tönung + heller Rand, Haze), Referenz Snapchat/Apple. Dunkel als Hauptmodus, eigene Farben statt Dynamic Color. Animationen: federnde Druck-Effekte, Slide/Fade zwischen Screens, `animateItem` in Listen.
 
 1. Fundament: Theme, Glas-Modifier, Shell mit Tabs (Chats, Einstellungen), Chatliste, Chat mit Blasen, Pairing-Sheet (Auswahl NFC/QR) — erledigt
-2. QR-Pairing: eigenen Key als QR zeigen, scannen (CameraX + ZXing), Alias vergeben
+2. QR-Pairing: eigenen Key als QR zeigen, scannen (CameraX + ZXing), Alias vergeben — erledigt. Beide Seiten scannen jeweils den Code der anderen; der eigene Code ist durch FLAG_SECURE nicht als Screenshot teilbar
 3. Einstellungen ausbauen: Standard-Timer pro Chat, Kontaktdetails (Notizfeld), Postausgang-Ansicht
 4. Feinschliff: Animationen, Leerzustände, Tablet/Querformat, Zugänglichkeit; Drehen der Medienansicht
 

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import de.daffic.peersnap.data.Contact
 import de.daffic.peersnap.pairing.NfcAvailability
 import de.daffic.peersnap.pairing.PairingCoordinator
+import de.daffic.peersnap.ui.pairing.AddContactDialog
 import de.daffic.peersnap.ui.pairing.NfcPairingPanel
 
 /**
@@ -44,9 +45,7 @@ fun PairingSection(
 
     var active by remember { mutableStateOf(false) }
     var peerKey by remember { mutableStateOf<String?>(null) }
-    var alias by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
-    var dialogError by remember { mutableStateOf<String?>(null) }
 
     val currentContacts by rememberUpdatedState(contacts)
     // Der Coordinator läuft nur, solange der Abschnitt aktiv ist (Reader/Karte nur im Vordergrund).
@@ -65,27 +64,5 @@ fun PairingSection(
 
     NfcPairingPanel(availability, active, onToggle = { message = null; active = !active }, message = message)
 
-    val key = peerKey
-    if (key != null) {
-        AlertDialog(
-            onDismissRequest = { peerKey = null; alias = ""; dialogError = null },
-            title = { Text("Kontakt hinzufügen") },
-            text = {
-                Column {
-                    Text("Key: ${key.take(8)}…${key.takeLast(4)}", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(alias, { alias = it; dialogError = null }, label = { Text("Alias") }, singleLine = true)
-                    dialogError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        val err = onAdd(key, alias)
-                        if (err == null) { peerKey = null; alias = "" } else dialogError = err
-                    }
-                }) { Text("Hinzufügen") }
-            },
-            dismissButton = { TextButton(onClick = { peerKey = null; alias = ""; dialogError = null }) { Text("Abbrechen") } },
-        )
-    }
+    peerKey?.let { key -> AddContactDialog(key, onAdd, onDismiss = { peerKey = null }) }
 }
