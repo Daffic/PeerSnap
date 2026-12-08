@@ -1,5 +1,10 @@
 package de.daffic.peersnap.data
 
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
 enum class Direction { INCOMING, OUTGOING }
 
 enum class MessageType { TEXT, IMAGE, VIDEO }
@@ -22,7 +27,20 @@ enum class MessageStatus {
  * Domänenmodell einer Nachricht. Alle Zeiten sind Epoch-Millisekunden.
  * [content] ist bei Text der Inhalt, bei Medien der Pfad zur verschlüsselten Datei.
  */
+@Entity(
+    tableName = "messages",
+    foreignKeys = [
+        ForeignKey(
+            entity = Contact::class,
+            parentColumns = ["id"],
+            childColumns = ["contactId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("contactId")],
+)
 data class Message(
+    @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
     val contactId: Long,
     val direction: Direction,

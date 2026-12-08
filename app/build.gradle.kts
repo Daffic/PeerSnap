@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -46,6 +47,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     // UniFFI-Kotlin-Bindings laden die Rust-Lib über JNA (@aar bringt die Android-Natives mit)
     implementation("${libs.jna.get()}@aar")
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+    implementation("${libs.sqlcipher.get()}@aar")
+    implementation(libs.androidx.sqlite)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
@@ -53,4 +59,8 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+ksp {
+    // Schema-Export für spätere Migrationen
+    arg("room.schemaLocation", "$projectDir/schemas")
 }

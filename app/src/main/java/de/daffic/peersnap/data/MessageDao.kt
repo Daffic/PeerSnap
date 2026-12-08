@@ -1,0 +1,46 @@
+package de.daffic.peersnap.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface MessageDao {
+    @Insert
+    suspend fun insert(message: Message): Long
+
+    @Update
+    suspend fun update(message: Message)
+
+    @Query("SELECT * FROM messages WHERE id = :id")
+    suspend fun getById(id: Long): Message?
+
+    @Query("SELECT * FROM messages WHERE contactId = :contactId ORDER BY createdAt, id")
+    fun observeChat(contactId: Long): Flow<List<Message>>
+
+    /** Postausgang: ausgehend und noch nicht zugestellt, älteste zuerst. */
+    @Query("SELECT * FROM messages WHERE direction = 'OUTGOING' AND status = 'PENDING' ORDER BY createdAt, id")
+    suspend fun getOutbox(): List<Message>
+
+    @Query("SELECT * FROM messages WHERE direction = 'OUTGOING' AND status = 'PENDING' ORDER BY createdAt, id")
+    fun observeOutbox(): Flow<List<Message>>
+
+    /**
+     * Abgelaufene Nachrichten. Muss mit [MessagePolicy.isExpired] übereinstimmen
+     * (per Test abgesichert).
+     */
+    @Query(
+        """
+        SELECT * FROM messages WHERE
+          (direction = 'OUTGOING' AND status = 'PENDING' AND createdAt + :outboxMaxAge <= :now)
+          OR (NOT (direction = 'OUTGOING' AND status = 'PENDING')
+              AND openedAt IS NOT NULL AND openedAt + ttlMillis <= :now)
+        """,
+    )
+    suspend fun getExpired(now: Long, outboxMaxAge: Long = MessagePolicy.OUTBOX_MAX_AGE_MILLIS): List<Message>
+
+    @Query("DELETE FROM messages WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+}
