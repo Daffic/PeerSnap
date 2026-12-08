@@ -52,7 +52,7 @@ Design: modern, schlicht, Glas-Optik (Unschärfe + Tönung + heller Rand, Haze),
 
 1. Fundament: Theme, Glas-Modifier, Shell mit Tabs (Chats, Einstellungen), Chatliste, Chat mit Blasen, Pairing-Sheet (Auswahl NFC/QR) — erledigt
 2. QR-Pairing: eigenen Key als QR zeigen, scannen (CameraX + ZXing), Alias vergeben — erledigt. Beide Seiten scannen jeweils den Code der anderen; der eigene Code ist durch FLAG_SECURE nicht als Screenshot teilbar
-3. Einstellungen ausbauen: Standard-Timer pro Chat, Kontaktdetails (Notizfeld), Postausgang-Ansicht
+3. Einstellungen ausbauen: Timer pro Chat (Chat-Menü → Timer, 1 h bis 7 Tage, "Standard" = 24 h; gilt nur für neue Nachrichten) — erledigt; offen: Kontaktdetails (Notizfeld), Postausgang-Ansicht
 4. Feinschliff: Animationen, Leerzustände, Tablet/Querformat, Zugänglichkeit; Drehen der Medienansicht
 
 Regel: Eingehende Nachrichten, die 30 Tage ungeöffnet bleiben, werden verworfen (Empfänger wie Sender).
@@ -71,3 +71,4 @@ Regel: Eingehende Nachrichten, die 30 Tage ungeöffnet bleiben, werden verworfen
 
 ## Vermerke für später
 - Benachrichtigungen über neue nachrichten sind auch in den "Stummen" benachrichtigungen und werden dem nutzer nicht direkt angezeigt. er sieht sie erst wenn er im benachtichtigungsmenü nachsieht
+- Nachrichten (Text) können nicht ausgewählt und kopiert werden. BZw. links daruas können nicht geöffnet werden

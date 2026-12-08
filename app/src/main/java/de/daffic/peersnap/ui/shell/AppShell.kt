@@ -193,6 +193,8 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                         onCamera = { capturing = true },
                         onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
                         onDeleteContact = { scope.launch { contactService.remove(contact.id); openChatId = null } },
+                        ttlMillis = contact.ttlMillis,
+                        onSetTtl = { ttl -> scope.launch { contactService.setTtl(contact.id, ttl) } },
                     )
                 }
             },

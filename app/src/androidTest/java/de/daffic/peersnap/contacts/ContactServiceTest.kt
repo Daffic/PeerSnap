@@ -181,4 +181,30 @@ class ContactServiceTest {
         assertFalse(svc.remove(999))
         assertTrue(shredded.isEmpty())
     }
+
+    @Test fun setTtl_storesValue_andNullResetsToDefault(): Unit = runBlocking {
+        val id = service.add(keyBob, "Bob")
+        assertTrue(service.setTtl(id, 3_600_000L))
+        assertEquals(3_600_000L, db.contactDao().getById(id)!!.ttlMillis)
+        assertTrue(service.setTtl(id, null))
+        assertNull(db.contactDao().getById(id)!!.ttlMillis)
+    }
+
+    @Test fun setTtl_unknownContact_returnsFalse(): Unit = runBlocking {
+        assertFalse(service.setTtl(999, 3_600_000L))
+    }
+
+    @Test fun setTtl_rejectsNonPositive(): Unit = runBlocking {
+        val id = service.add(keyBob, "Bob")
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { service.setTtl(id, 0) } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { service.setTtl(id, -1) } }
+        assertNull(db.contactDao().getById(id)!!.ttlMillis)
+    }
+
+    @Test fun setTtl_doesNotChangeExistingMessages(): Unit = runBlocking {
+        val id = service.add(keyBob, "Bob")
+        val mid = db.messageDao().insert(de.daffic.peersnap.data.Message(contactId = id, direction = Direction.OUTGOING, type = de.daffic.peersnap.data.MessageType.TEXT, content = "x", createdAt = 1, status = MessageStatus.PENDING, ttlMillis = 86_400_000L))
+        service.setTtl(id, 3_600_000L)
+        assertEquals(86_400_000L, db.messageDao().getById(mid)!!.ttlMillis)
+    }
 }

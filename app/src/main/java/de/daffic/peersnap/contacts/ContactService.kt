@@ -65,6 +65,14 @@ class ContactService(
         return true
     }
 
+    /** Lebensdauer neuer Nachrichten in diesem Chat; `null` = globaler Standard. Bereits gesendete bleiben unverändert. */
+    suspend fun setTtl(contactId: Long, ttlMillis: Long?): Boolean {
+        require(ttlMillis == null || ttlMillis > 0) { "Lebensdauer muss positiv sein" }
+        if (db.contactDao().getById(contactId) == null) return false
+        db.contactDao().setTtl(contactId, ttlMillis)
+        return true
+    }
+
     private fun validAlias(alias: String): String {
         val name = alias.trim()
         require(name.isNotEmpty()) { "Alias darf nicht leer sein" }

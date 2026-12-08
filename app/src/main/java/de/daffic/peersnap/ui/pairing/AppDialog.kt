@@ -45,7 +45,7 @@ import de.daffic.peersnap.ui.theme.Violet
 fun AppDialog(
     title: String,
     onDismiss: () -> Unit,
-    confirmLabel: String,
+    confirmLabel: String?,
     onConfirm: () -> Unit,
     confirmTag: String,
     dismissTag: String,
@@ -67,7 +67,7 @@ fun AppDialog(
             content()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onDismiss, modifier = Modifier.testTag(dismissTag)) { Text(dismissLabel) }
-                Box(
+                if (confirmLabel != null) Box(
                     Modifier
                         .testTag(confirmTag)
                         .clip(RoundedCornerShape(50))

@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import de.daffic.peersnap.chats.BubbleModel
 import de.daffic.peersnap.chats.MediaAction
 import de.daffic.peersnap.data.MessageType
+import de.daffic.peersnap.chats.TtlOptions
+import de.daffic.peersnap.data.MessagePolicy
 import de.daffic.peersnap.ui.glass.GlassHost
 import de.daffic.peersnap.ui.glass.GlassMenu
 import de.daffic.peersnap.ui.glass.MenuItem
@@ -86,11 +88,13 @@ fun ChatScreen(
     onMedia: (messageId: Long) -> Unit,
     onDeleteContact: () -> Unit,
     modifier: Modifier = Modifier,
+    ttlMillis: Long? = null,
+    onSetTtl: (Long?) -> Unit = {},
 ) {
     GlassHost(
         modifier = modifier.imePadding(),
         body = { ChatBody(bubbles, onMedia) },
-        overlay = { ChatOverlay(alias, contactKey, busy, onBack, onSend, onCamera, onPick, onDeleteContact) },
+        overlay = { ChatOverlay(alias, contactKey, busy, onBack, onSend, onCamera, onPick, onDeleteContact, ttlMillis, onSetTtl) },
     )
 }
 
@@ -129,12 +133,19 @@ fun BoxScope.ChatOverlay(
     onCamera: () -> Unit,
     onPick: () -> Unit,
     onDeleteContact: () -> Unit,
+    ttlMillis: Long? = null,
+    onSetTtl: (Long?) -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf(false) }
+    var timer by rememberSaveable { mutableStateOf(false) }
     TopBar(alias, contactKey, onBack, onMenu = { menu = true }, Modifier.align(Alignment.TopCenter))
     InputBar(busy, onSend, onCamera, onPick, Modifier.align(Alignment.BottomCenter))
-    GlassMenu(menu, { menu = false }, listOf(MenuItem("Kontakt löschen", "menu-delete", destructive = true) { confirm = true }))
+    GlassMenu(menu, { menu = false }, listOf(
+        MenuItem(TtlOptions.menuLabel(ttlMillis, MessagePolicy.DEFAULT_TTL_MILLIS), "menu-timer") { timer = true },
+        MenuItem("Kontakt löschen", "menu-delete", destructive = true) { confirm = true },
+    ))
+    if (timer) TtlDialog(ttlMillis, MessagePolicy.DEFAULT_TTL_MILLIS, onSetTtl, onDismiss = { timer = false })
     if (confirm) {
         AppDialog(
             title = "Kontakt löschen?",
