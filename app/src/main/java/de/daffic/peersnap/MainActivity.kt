@@ -107,6 +107,7 @@ private fun GateScreen(
                     )
                 }
             }
+            is SessionState.StartFailed -> Text("Start fehlgeschlagen: ${state.reason}")
             is SessionState.Unlocked -> {
                 Text("Entsperrt.")
                 Text(hello("PeerSnap"))

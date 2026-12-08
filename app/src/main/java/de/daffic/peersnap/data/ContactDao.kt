@@ -17,6 +17,9 @@ interface ContactDao {
     @Query("SELECT * FROM contacts WHERE publicKey = :publicKey")
     suspend fun getByPublicKey(publicKey: String): Contact?
 
+    @Query("SELECT * FROM contacts")
+    suspend fun getAll(): List<Contact>
+
     @Query("SELECT * FROM contacts ORDER BY alias COLLATE NOCASE")
     fun observeAll(): Flow<List<Contact>>
 

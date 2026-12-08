@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use peersnap_core::{
-    public_key_from_secret, start_node_with, CoreError, MessageListener, NetworkMode, Node, NodeOptions,
+    public_key_from_secret, start_node_with, start_node_with_timeouts, CoreError, MessageListener,
+    NetworkMode, Node, NodeOptions,
 };
 
 struct Recorder {
@@ -16,7 +17,10 @@ struct Recorder {
 
 impl Recorder {
     fn new() -> Arc<Self> {
-        Arc::new(Self { got: Mutex::new(vec![]), accept: AtomicBool::new(true) })
+        Arc::new(Self {
+            got: Mutex::new(vec![]),
+            accept: AtomicBool::new(true),
+        })
     }
     fn count(&self) -> usize {
         self.got.lock().unwrap().len()
@@ -44,7 +48,9 @@ async fn node(byte: u8) -> (Arc<Node>, Arc<Recorder>) {
 
 async fn node_with(byte: u8, o: NodeOptions) -> (Arc<Node>, Arc<Recorder>) {
     let rec = Recorder::new();
-    let n = start_node_with(vec![byte; 32], rec.clone(), NetworkMode::LocalOnly, o).await.unwrap();
+    let n = start_node_with(vec![byte; 32], rec.clone(), NetworkMode::LocalOnly, o)
+        .await
+        .unwrap();
     (n, rec)
 }
 
@@ -75,7 +81,13 @@ async fn public_key_matches_identity_of_secret() {
 
 #[tokio::test]
 async fn invalid_secret_is_rejected_at_start() {
-    let r = start_node_with(vec![1u8; 5], Recorder::new(), NetworkMode::LocalOnly, opts()).await;
+    let r = start_node_with(
+        vec![1u8; 5],
+        Recorder::new(),
+        NetworkMode::LocalOnly,
+        opts(),
+    )
+    .await;
     assert!(matches!(r, Err(CoreError::InvalidSecret)));
 }
 
@@ -196,7 +208,10 @@ async fn offline_peer_gives_offline_within_timeouts() {
 
 #[tokio::test]
 async fn oversized_message_fails_before_connecting() {
-    let o = NodeOptions { max_message: 1024, ..opts() };
+    let o = NodeOptions {
+        max_message: 1024,
+        ..opts()
+    };
     let (a, _) = node_with(1, o).await;
     let (b, rb) = node(2).await;
     pair(&a, &b);
@@ -208,7 +223,10 @@ async fn oversized_message_fails_before_connecting() {
 #[tokio::test]
 async fn receiver_with_smaller_limit_refuses_without_calling_listener() {
     let (a, _) = node(1).await;
-    let o = NodeOptions { max_message: 1024, ..opts() };
+    let o = NodeOptions {
+        max_message: 1024,
+        ..opts()
+    };
     let (b, rb) = node_with(2, o).await;
     pair(&a, &b);
     let r = a.send(b.public_key(), vec![0u8; 5000]).await;
@@ -229,7 +247,31 @@ async fn send_after_shutdown_gives_closed() {
 #[tokio::test]
 async fn invalid_contact_and_hint_inputs_are_rejected() {
     let (a, _) = node(1).await;
-    assert!(matches!(a.add_contact("kaputt".into()), Err(CoreError::InvalidPublicKey)));
+    assert!(matches!(
+        a.add_contact("kaputt".into()),
+        Err(CoreError::InvalidPublicKey)
+    ));
     let pk = public_key_from_secret(&[3u8; 32]).unwrap();
-    assert!(matches!(a.add_address_hint(pk, "nicht-ip".into()), Err(CoreError::InvalidAddress(_))));
+    assert!(matches!(
+        a.add_address_hint(pk, "nicht-ip".into()),
+        Err(CoreError::InvalidAddress(_))
+    ));
+}
+
+#[tokio::test]
+async fn exported_start_with_timeouts_applies_them() {
+    let rec = Recorder::new();
+    let a = start_node_with_timeouts(vec![1u8; 32], rec.clone(), NetworkMode::LocalOnly, 500, 500)
+        .await
+        .unwrap();
+    let (b, _) = node(2).await;
+    pair(&a, &b);
+    b.shutdown().await;
+    let start = Instant::now();
+    let r = a.send(b.public_key(), b"x".to_vec()).await;
+    assert!(matches!(r, Err(CoreError::Offline)), "{r:?}");
+    assert!(
+        start.elapsed() < Duration::from_secs(3),
+        "Timeout wurde nicht angewendet"
+    );
 }

@@ -21,8 +21,14 @@ pub struct Envelope {
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum EnvelopeBody {
-    Text { text: String, ttl_millis: u64 },
-    Receipt { message_id: Vec<u8>, kind: ReceiptKind },
+    Text {
+        text: String,
+        ttl_millis: u64,
+    },
+    Receipt {
+        message_id: Vec<u8>,
+        kind: ReceiptKind,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -36,7 +42,10 @@ fn invalid(msg: impl Into<String>) -> CoreError {
 
 fn check_id(id: &[u8], what: &str) -> Result<(), CoreError> {
     if id.len() != MESSAGE_ID_LEN {
-        return Err(invalid(format!("{what} hat {} statt {MESSAGE_ID_LEN} Bytes", id.len())));
+        return Err(invalid(format!(
+            "{what} hat {} statt {MESSAGE_ID_LEN} Bytes",
+            id.len()
+        )));
     }
     Ok(())
 }
@@ -53,7 +62,9 @@ fn validate(e: &Envelope) -> Result<(), CoreError> {
                 return Err(invalid(format!("Text über {MAX_TEXT_BYTES} Bytes")));
             }
             if *ttl_millis == 0 || *ttl_millis > MAX_TTL_MILLIS {
-                return Err(invalid(format!("ttl muss in 1..={MAX_TTL_MILLIS} ms liegen")));
+                return Err(invalid(format!(
+                    "ttl muss in 1..={MAX_TTL_MILLIS} ms liegen"
+                )));
             }
         }
         EnvelopeBody::Receipt { message_id, .. } => check_id(message_id, "Receipt-message_id")?,
@@ -65,35 +76,57 @@ fn validate(e: &Envelope) -> Result<(), CoreError> {
 pub fn encode_envelope(envelope: Envelope) -> Result<Vec<u8>, CoreError> {
     validate(&envelope)?;
     let body = match envelope.body {
-        EnvelopeBody::Text { text, ttl_millis } => wire::envelope::Body::Text(wire::Text { text, ttl_millis }),
+        EnvelopeBody::Text { text, ttl_millis } => {
+            wire::envelope::Body::Text(wire::Text { text, ttl_millis })
+        }
         EnvelopeBody::Receipt { message_id, kind } => {
             let kind = match kind {
                 ReceiptKind::Opened => wire::ReceiptKind::Opened,
             };
-            wire::envelope::Body::Receipt(wire::Receipt { message_id, kind: kind as i32 })
+            wire::envelope::Body::Receipt(wire::Receipt {
+                message_id,
+                kind: kind as i32,
+            })
         }
     };
-    let msg = wire::Envelope { version: VERSION, message_id: envelope.message_id, body: Some(body) };
+    let msg = wire::Envelope {
+        version: VERSION,
+        message_id: envelope.message_id,
+        body: Some(body),
+    };
     Ok(msg.encode_to_vec())
 }
 
 #[uniffi::export]
 pub fn decode_envelope(bytes: Vec<u8>) -> Result<Envelope, CoreError> {
-    let msg = wire::Envelope::decode(bytes.as_slice()).map_err(|e| invalid(format!("Protobuf: {e}")))?;
+    let msg =
+        wire::Envelope::decode(bytes.as_slice()).map_err(|e| invalid(format!("Protobuf: {e}")))?;
     if msg.version != VERSION {
-        return Err(invalid(format!("nicht unterstützte Version {}", msg.version)));
+        return Err(invalid(format!(
+            "nicht unterstützte Version {}",
+            msg.version
+        )));
     }
     let body = match msg.body.ok_or_else(|| invalid("kein Nachrichtentyp"))? {
-        wire::envelope::Body::Text(t) => EnvelopeBody::Text { text: t.text, ttl_millis: t.ttl_millis },
+        wire::envelope::Body::Text(t) => EnvelopeBody::Text {
+            text: t.text,
+            ttl_millis: t.ttl_millis,
+        },
         wire::envelope::Body::Receipt(r) => {
             let kind = match wire::ReceiptKind::try_from(r.kind) {
                 Ok(wire::ReceiptKind::Opened) => ReceiptKind::Opened,
                 _ => return Err(invalid(format!("unbekannte Receipt-Art {}", r.kind))),
             };
-            EnvelopeBody::Receipt { message_id: r.message_id, kind }
+            EnvelopeBody::Receipt {
+                message_id: r.message_id,
+                kind,
+            }
         }
     };
-    let envelope = Envelope { message_id: msg.message_id, body };
+    let envelope = Envelope {
+        message_id: msg.message_id,
+        body,
+    };
     validate(&envelope)?;
     Ok(envelope)
 }
@@ -105,11 +138,23 @@ mod tests {
     const ID: [u8; 16] = [7; 16];
 
     fn text(t: &str, ttl: u64) -> Envelope {
-        Envelope { message_id: ID.to_vec(), body: EnvelopeBody::Text { text: t.into(), ttl_millis: ttl } }
+        Envelope {
+            message_id: ID.to_vec(),
+            body: EnvelopeBody::Text {
+                text: t.into(),
+                ttl_millis: ttl,
+            },
+        }
     }
 
     fn receipt() -> Envelope {
-        Envelope { message_id: [1; 16].to_vec(), body: EnvelopeBody::Receipt { message_id: ID.to_vec(), kind: ReceiptKind::Opened } }
+        Envelope {
+            message_id: [1; 16].to_vec(),
+            body: EnvelopeBody::Receipt {
+                message_id: ID.to_vec(),
+                kind: ReceiptKind::Opened,
+            },
+        }
     }
 
     fn roundtrip(e: &Envelope) -> Envelope {
@@ -168,7 +213,10 @@ mod tests {
     #[test]
     fn encode_rejects_wrong_receipt_target_length() {
         let mut e = receipt();
-        e.body = EnvelopeBody::Receipt { message_id: vec![1; 3], kind: ReceiptKind::Opened };
+        e.body = EnvelopeBody::Receipt {
+            message_id: vec![1; 3],
+            kind: ReceiptKind::Opened,
+        };
         assert!(invalid(encode_envelope(e)));
     }
 
@@ -180,9 +228,15 @@ mod tests {
     #[test]
     fn text_length_limit_is_in_bytes() {
         assert!(encode_envelope(text(&"a".repeat(MAX_TEXT_BYTES), 1000)).is_ok());
-        assert!(invalid(encode_envelope(text(&"a".repeat(MAX_TEXT_BYTES + 1), 1000))));
+        assert!(invalid(encode_envelope(text(
+            &"a".repeat(MAX_TEXT_BYTES + 1),
+            1000
+        ))));
         // 4000 Emojis à 4 Bytes überschreiten das Limit, obwohl nur 4000 Zeichen.
-        assert!(invalid(encode_envelope(text(&"😀".repeat(MAX_TEXT_BYTES / 4 + 1), 1000))));
+        assert!(invalid(encode_envelope(text(
+            &"😀".repeat(MAX_TEXT_BYTES / 4 + 1),
+            1000
+        ))));
     }
 
     #[test]
@@ -198,7 +252,9 @@ mod tests {
     #[test]
     fn decode_rejects_garbage_and_empty_input() {
         assert!(invalid(decode_envelope(vec![])));
-        assert!(invalid(decode_envelope(vec![0xff, 0xff, 0xff, 0xff, 0xff, 0xff])));
+        assert!(invalid(decode_envelope(vec![
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+        ])));
         assert!(invalid(decode_envelope(b"das ist kein protobuf".to_vec())));
     }
 
@@ -218,7 +274,11 @@ mod tests {
 
     #[test]
     fn decode_rejects_wrong_message_id_length() {
-        let bytes = [&[0x08u8, 0x01, 0x12, 0x03, 1, 2, 3][..], &[0x52, 0x04, 0x0a, 0x01, b'x', 0x10, 0x01]].concat();
+        let bytes = [
+            &[0x08u8, 0x01, 0x12, 0x03, 1, 2, 3][..],
+            &[0x52, 0x04, 0x0a, 0x01, b'x', 0x10, 0x01],
+        ]
+        .concat();
         assert!(invalid(decode_envelope(bytes)));
     }
 

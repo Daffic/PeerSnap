@@ -44,6 +44,13 @@ interface MessageDao {
     )
     suspend fun getExpired(now: Long, outboxMaxAge: Long = MessagePolicy.OUTBOX_MAX_AGE_MILLIS): List<Message>
 
+    /** Setzt nur den Status, damit ein parallel eingetroffenes Receipt (openedAt) nicht überschrieben wird. */
+    @Query("UPDATE messages SET status = 'DELIVERED' WHERE id = :id")
+    suspend fun markDelivered(id: Long)
+
+    @Query("UPDATE messages SET retryCount = retryCount + 1, lastAttemptAt = :at WHERE id = :id")
+    suspend fun recordAttempt(id: Long, at: Long)
+
     @Query("DELETE FROM messages WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 }

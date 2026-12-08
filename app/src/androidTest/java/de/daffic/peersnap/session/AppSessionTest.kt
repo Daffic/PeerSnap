@@ -11,6 +11,9 @@ import de.daffic.peersnap.security.DeviceNotSecureException
 import de.daffic.peersnap.security.KeyInvalidatedException
 import de.daffic.peersnap.security.SecretCorruptedException
 import kotlinx.coroutines.Dispatchers
+import uniffi.peersnap_core.CoreException
+import uniffi.peersnap_core.NetworkMode
+import uniffi.peersnap_core.publicKeyFromSecret
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -31,6 +34,9 @@ class AppSessionTest {
     private var loader: () -> AppSecrets = { AppSecrets(ByteArray(32) { 1 }, ByteArray(32) { 2 }) }
     private var opener: (ByteArray) -> AppDatabase = { DbTestUtil.inMemoryDb() }
     private var lastDb: AppDatabase? = null
+    private val localNode: suspend (ByteArray, uniffi.peersnap_core.MessageListener) -> uniffi.peersnap_core.Node =
+        { secret, listener -> uniffi.peersnap_core.startNode(secret, listener, NetworkMode.LOCAL_ONLY) }
+    private fun keyOf(n: Int) = publicKeyFromSecret(ByteArray(32) { n.toByte() })
 
     private val session = AppSession(
         loadSecrets = { loadCalls++; loader() },
@@ -38,6 +44,7 @@ class AppSessionTest {
         scheduleExpiry = { scheduleCalls++ },
         wipeAll = { resetCalls++ },
         clock = { 10_000L },
+        startNode = localNode,
     )
 
     @After fun tearDown() {
@@ -128,7 +135,7 @@ class AppSessionTest {
         }
     }
 
-    @Test fun cleanupCrash_duringUnlock_leavesNothingOpen() = runBlocking {
+    @Test fun cleanupCrash_duringUnlock_givesStartFailed_andLeavesNothingOpen() = runBlocking {
         var db: AppDatabase? = null
         val crashing = AppSession(
             loadSecrets = { AppSecrets(ByteArray(32), ByteArray(32)) },
@@ -150,11 +157,71 @@ class AppSessionTest {
             shredder = object : de.daffic.peersnap.expiry.FileShredder {
                 override fun shred(path: String): Boolean = throw IllegalStateException("kaputt")
             },
+            startNode = localNode,
         )
-        assertThrows(IllegalStateException::class.java) { runBlocking { crashing.unlock() } }
-        assertEquals(SessionState.Locked, crashing.state.value)
+        crashing.unlock()
+        val state = crashing.state.value
+        assertTrue("$state", state is SessionState.StartFailed)
+        assertTrue((state as SessionState.StartFailed).reason.contains("kaputt"))
         assertFalse(db!!.isOpen)
         assertNothingLeftOpen()
+    }
+
+    @Test fun nodeStartFailure_givesStartFailed_andLeavesNothingOpen() = runBlocking {
+        var db: AppDatabase? = null
+        val failing = AppSession(
+            loadSecrets = { AppSecrets(ByteArray(32), ByteArray(32)) },
+            openDatabase = { DbTestUtil.inMemoryDb().also { db = it } },
+            scheduleExpiry = { scheduleCalls++ },
+            wipeAll = {},
+            startNode = { _, _ -> throw CoreException.Internal("bind kaputt") },
+        )
+        failing.unlock()
+        assertTrue(failing.state.value is SessionState.StartFailed)
+        assertFalse(db!!.isOpen)
+        assertNothingLeftOpen()
+    }
+
+    @Test fun unlock_startsNode_withIdentitySecret() = runBlocking {
+        session.unlock()
+        val state = session.state.value as SessionState.Unlocked
+        assertEquals(keyOf(2), state.node.publicKey())
+    }
+
+    @Test fun unlock_loadsContactsIntoAllowList() = runBlocking {
+        opener = {
+            DbTestUtil.inMemoryDb().also { d ->
+                runBlocking {
+                    d.contactDao().insert(DbTestUtil.contact(key = keyOf(10), alias = "A"))
+                    d.contactDao().insert(DbTestUtil.contact(key = keyOf(11), alias = "B"))
+                }
+            }
+        }
+        session.unlock()
+        val state = session.state.value as SessionState.Unlocked
+        assertEquals(setOf(keyOf(10), keyOf(11)), state.node.contacts().toSet())
+    }
+
+    @Test fun invalidStoredContact_isSkipped_andDoesNotBlockUnlock() = runBlocking {
+        opener = {
+            DbTestUtil.inMemoryDb().also { d ->
+                runBlocking {
+                    d.contactDao().insert(DbTestUtil.contact(key = "kein-gueltiger-key", alias = "Kaputt"))
+                    d.contactDao().insert(DbTestUtil.contact(key = keyOf(10), alias = "Gut"))
+                }
+            }
+        }
+        session.unlock()
+        val state = session.state.value as SessionState.Unlocked
+        assertEquals(listOf(keyOf(10)), state.node.contacts())
+    }
+
+    @Test fun lock_shutsNodeDown() = runBlocking {
+        session.unlock()
+        val node = (session.state.value as SessionState.Unlocked).node
+        session.lock()
+        val r = runCatching { node.send(keyOf(10), byteArrayOf(1)) }
+        assertTrue("${r.exceptionOrNull()}", r.exceptionOrNull() is CoreException.Closed)
     }
 
     @Test fun unlock_whenAlreadyUnlocked_isNoop() = runBlocking {

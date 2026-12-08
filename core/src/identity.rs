@@ -49,7 +49,9 @@ mod tests {
     fn public_key_is_64_lowercase_hex() {
         let pk = public_key_from_secret(&[9u8; 32]).unwrap();
         assert_eq!(pk.len(), 64);
-        assert!(pk.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+        assert!(pk
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
     }
 
     #[test]
@@ -61,7 +63,10 @@ mod tests {
     #[test]
     fn garbage_public_key_is_rejected() {
         for bad in ["", "zzzz", "abcd", &"g".repeat(64), &"a".repeat(63)] {
-            assert!(matches!(parse_public_key(bad), Err(CoreError::InvalidPublicKey)), "{bad}");
+            assert!(
+                matches!(parse_public_key(bad), Err(CoreError::InvalidPublicKey)),
+                "{bad}"
+            );
         }
     }
 }

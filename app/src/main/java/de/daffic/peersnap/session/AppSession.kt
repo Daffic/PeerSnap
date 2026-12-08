@@ -1,15 +1,18 @@
 package de.daffic.peersnap.session
 
+import android.util.Log
 import de.daffic.peersnap.AppContainer
 import de.daffic.peersnap.data.AppDatabase
 import de.daffic.peersnap.expiry.ExpiryCleaner
 import de.daffic.peersnap.expiry.FileShredder
 import de.daffic.peersnap.expiry.OverwriteFileShredder
+import de.daffic.peersnap.messaging.IncomingHandler
 import de.daffic.peersnap.security.AppSecrets
 import de.daffic.peersnap.security.AuthRequiredException
 import de.daffic.peersnap.security.DeviceNotSecureException
 import de.daffic.peersnap.security.KeyInvalidatedException
 import de.daffic.peersnap.security.SecretCorruptedException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +20,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import uniffi.peersnap_core.CoreException
+import uniffi.peersnap_core.MessageListener
+import uniffi.peersnap_core.NetworkMode
+import uniffi.peersnap_core.Node
 
 /**
  * Entsperrt die App: Secrets laden, DB öffnen, Cleanup, Scheduler. Ein Fehler hinterlässt nie einen halb offenen Zustand.
@@ -30,6 +37,8 @@ class AppSession(
     private val clock: () -> Long = System::currentTimeMillis,
     private val shredder: FileShredder = OverwriteFileShredder(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val startNode: suspend (identitySecret: ByteArray, listener: MessageListener) -> Node =
+        { secret, listener -> uniffi.peersnap_core.startNode(secret, listener, NetworkMode.DEFAULT) },
 ) {
     private val _state = MutableStateFlow<SessionState>(SessionState.Locked)
     val state: StateFlow<SessionState> = _state
@@ -44,6 +53,7 @@ class AppSession(
     suspend fun lock() = mutex.withLock {
         AppContainer.cleaner = null
         (_state.value as? SessionState.Unlocked)?.let {
+            it.node.shutdown()
             it.db.close()
             it.secrets.wipe()
         }
@@ -82,17 +92,39 @@ class AppSession(
             return SessionState.Corrupted
         }
 
+        var node: Node? = null
+        suspend fun rollback() {
+            AppContainer.cleaner = null
+            node?.shutdown()
+            db.close()
+            secrets.wipe()
+        }
         try {
             val cleaner = ExpiryCleaner(db.messageDao(), shredder)
             cleaner.run(clock())
+            val started = startNode(secrets.identitySecret, IncomingHandler(db, clock))
+            node = started
+            for (contact in db.contactDao().getAll()) {
+                // Ein beschädigter Kontakt darf nicht den ganzen Start verhindern.
+                try {
+                    started.addContact(contact.publicKey)
+                } catch (e: CoreException.InvalidPublicKey) {
+                    Log.w(TAG, "Kontakt ${contact.id} hat einen ungültigen Key und wird übersprungen")
+                }
+            }
             AppContainer.cleaner = cleaner
             scheduleExpiry()
-        } catch (e: Throwable) {
-            AppContainer.cleaner = null
-            db.close()
-            secrets.wipe()
+            return SessionState.Unlocked(db, secrets, started)
+        } catch (e: CancellationException) {
+            rollback()
             throw e
+        } catch (e: Exception) {
+            rollback()
+            return SessionState.StartFailed(e.message ?: e.toString())
         }
-        return SessionState.Unlocked(db, secrets)
+    }
+
+    private companion object {
+        const val TAG = "AppSession"
     }
 }

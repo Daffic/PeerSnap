@@ -19,35 +19,54 @@ pub async fn write_message<W: AsyncWrite + Unpin>(
         return Err(CoreError::TooLarge { max: max as u64 });
     }
     let len = u32::try_from(payload.len()).map_err(|_| CoreError::TooLarge { max: max as u64 })?;
-    w.write_all(&len.to_be_bytes()).await.map_err(|e| io_err("Header schreiben", e))?;
-    w.write_all(payload).await.map_err(|e| io_err("Payload schreiben", e))?;
+    w.write_all(&len.to_be_bytes())
+        .await
+        .map_err(|e| io_err("Header schreiben", e))?;
+    w.write_all(payload)
+        .await
+        .map_err(|e| io_err("Payload schreiben", e))?;
     w.flush().await.map_err(|e| io_err("flush", e))
 }
 
 /// Liest eine Nachricht. Die Längenangabe wird geprüft, bevor Speicher reserviert wird.
-pub async fn read_message<R: AsyncRead + Unpin>(r: &mut R, max: usize) -> Result<Vec<u8>, CoreError> {
+pub async fn read_message<R: AsyncRead + Unpin>(
+    r: &mut R,
+    max: usize,
+) -> Result<Vec<u8>, CoreError> {
     let mut header = [0u8; 4];
-    r.read_exact(&mut header).await.map_err(|e| io_err("Header lesen", e))?;
+    r.read_exact(&mut header)
+        .await
+        .map_err(|e| io_err("Header lesen", e))?;
     let len = u32::from_be_bytes(header) as usize;
     if len > max {
         return Err(CoreError::TooLarge { max: max as u64 });
     }
     let mut buf = Vec::new();
-    r.take(len as u64).read_to_end(&mut buf).await.map_err(|e| io_err("Payload lesen", e))?;
+    r.take(len as u64)
+        .read_to_end(&mut buf)
+        .await
+        .map_err(|e| io_err("Payload lesen", e))?;
     if buf.len() != len {
-        return Err(CoreError::Protocol(format!("Payload abgeschnitten ({} von {len} Bytes)", buf.len())));
+        return Err(CoreError::Protocol(format!(
+            "Payload abgeschnitten ({} von {len} Bytes)",
+            buf.len()
+        )));
     }
     Ok(buf)
 }
 
 pub async fn write_ack<W: AsyncWrite + Unpin>(w: &mut W, ok: bool) -> Result<(), CoreError> {
-    w.write_all(&[ok as u8]).await.map_err(|e| io_err("Ack schreiben", e))?;
+    w.write_all(&[ok as u8])
+        .await
+        .map_err(|e| io_err("Ack schreiben", e))?;
     w.flush().await.map_err(|e| io_err("flush", e))
 }
 
 pub async fn read_ack<R: AsyncRead + Unpin>(r: &mut R) -> Result<bool, CoreError> {
     let mut b = [0u8; 1];
-    r.read_exact(&mut b).await.map_err(|e| io_err("Ack lesen", e))?;
+    r.read_exact(&mut b)
+        .await
+        .map_err(|e| io_err("Ack lesen", e))?;
     match b[0] {
         1 => Ok(true),
         0 => Ok(false),
@@ -84,7 +103,9 @@ mod tests {
         assert!(matches!(r, Err(CoreError::TooLarge { max }) if max == MAX as u64));
         drop(a);
         let mut rest = Vec::new();
-        tokio::io::AsyncReadExt::read_to_end(&mut b, &mut rest).await.unwrap();
+        tokio::io::AsyncReadExt::read_to_end(&mut b, &mut rest)
+            .await
+            .unwrap();
         assert!(rest.is_empty());
     }
 
@@ -102,7 +123,10 @@ mod tests {
         let (mut a, mut b) = duplex(64);
         a.write_all(&[0, 0]).await.unwrap();
         drop(a);
-        assert!(matches!(read_message(&mut b, MAX).await, Err(CoreError::Protocol(_))));
+        assert!(matches!(
+            read_message(&mut b, MAX).await,
+            Err(CoreError::Protocol(_))
+        ));
     }
 
     #[tokio::test]
@@ -111,7 +135,10 @@ mod tests {
         a.write_all(&10u32.to_be_bytes()).await.unwrap();
         a.write_all(b"abc").await.unwrap();
         drop(a);
-        assert!(matches!(read_message(&mut b, MAX).await, Err(CoreError::Protocol(_))));
+        assert!(matches!(
+            read_message(&mut b, MAX).await,
+            Err(CoreError::Protocol(_))
+        ));
     }
 
     #[tokio::test]
@@ -127,13 +154,19 @@ mod tests {
     async fn missing_ack_is_protocol_error() {
         let (a, mut b) = duplex(64);
         drop(a);
-        assert!(matches!(read_ack(&mut b).await, Err(CoreError::Protocol(_))));
+        assert!(matches!(
+            read_ack(&mut b).await,
+            Err(CoreError::Protocol(_))
+        ));
     }
 
     #[tokio::test]
     async fn invalid_ack_byte_is_protocol_error() {
         let (mut a, mut b) = duplex(64);
         a.write_all(&[2]).await.unwrap();
-        assert!(matches!(read_ack(&mut b).await, Err(CoreError::Protocol(_))));
+        assert!(matches!(
+            read_ack(&mut b).await,
+            Err(CoreError::Protocol(_))
+        ));
     }
 }

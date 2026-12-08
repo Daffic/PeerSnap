@@ -10,7 +10,10 @@ mod proto;
 pub use envelope::{decode_envelope, encode_envelope, Envelope, EnvelopeBody, ReceiptKind};
 pub use error::CoreError;
 pub use identity::public_key_from_secret;
-pub use node::{start_node, start_node_with, MessageListener, NetworkMode, Node, NodeOptions};
+pub use node::{
+    start_node, start_node_with, start_node_with_timeouts, MessageListener, NetworkMode, Node,
+    NodeOptions,
+};
 
 /// Kotlin-Variante mit `ByteArray` (ein `&[u8]` würde in Kotlin einen direkten `ByteBuffer` verlangen).
 #[uniffi::export(name = "public_key_from_secret")]

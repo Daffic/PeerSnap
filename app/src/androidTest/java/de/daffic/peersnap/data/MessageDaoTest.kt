@@ -111,4 +111,21 @@ class MessageDaoTest {
         assertEquals(expectedIds, actualIds)
         assertEquals(true, expectedIds.isNotEmpty() && expectedIds.size < ids.size)
     }
+
+    @Test fun markDelivered_changesOnlyStatus_keepingOpenedAt() = runBlocking {
+        val id = msgs.insert(m(openedAt = 777))
+        msgs.markDelivered(id)
+        val after = msgs.getById(id)!!
+        assertEquals(MessageStatus.DELIVERED, after.status)
+        assertEquals(777L, after.openedAt)
+    }
+
+    @Test fun recordAttempt_incrementsCounter_andSetsTime() = runBlocking {
+        val id = msgs.insert(m())
+        msgs.recordAttempt(id, 4242)
+        msgs.recordAttempt(id, 5000)
+        val after = msgs.getById(id)!!
+        assertEquals(2, after.retryCount)
+        assertEquals(5000L, after.lastAttemptAt)
+    }
 }

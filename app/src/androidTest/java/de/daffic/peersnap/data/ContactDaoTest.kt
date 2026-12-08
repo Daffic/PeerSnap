@@ -67,4 +67,16 @@ class ContactDaoTest {
         dao.deleteById(id)
         assertNull(dao.getById(id))
     }
+
+    @Test fun getAll_returnsEveryContact() = runBlocking {
+        dao.insert(DbTestUtil.contact(key = "1", alias = "x"))
+        dao.insert(DbTestUtil.contact(key = "2", alias = "x"))
+        assertEquals(setOf("1", "2"), dao.getAll().map { it.publicKey }.toSet())
+    }
+
+    @Test fun sameAlias_isAllowedForDifferentKeys() = runBlocking {
+        dao.insert(DbTestUtil.contact(key = "1", alias = "Max"))
+        dao.insert(DbTestUtil.contact(key = "2", alias = "Max"))
+        assertEquals(2, dao.observeAll().first().size)
+    }
 }

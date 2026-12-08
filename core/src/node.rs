@@ -72,6 +72,23 @@ pub async fn start_node(
     start_node_with(secret, listener, mode, NodeOptions::default()).await
 }
 
+/// Wie [`start_node`], mit eigenen Timeouts in Millisekunden (für Tests und langsame Netze).
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn start_node_with_timeouts(
+    secret: Vec<u8>,
+    listener: Arc<dyn MessageListener>,
+    mode: NetworkMode,
+    connect_timeout_ms: u64,
+    ack_timeout_ms: u64,
+) -> Result<Arc<Node>, CoreError> {
+    let options = NodeOptions {
+        connect_timeout: Duration::from_millis(connect_timeout_ms),
+        ack_timeout: Duration::from_millis(ack_timeout_ms),
+        ..NodeOptions::default()
+    };
+    start_node_with(secret, listener, mode, options).await
+}
+
 pub async fn start_node_with(
     secret: Vec<u8>,
     listener: Arc<dyn MessageListener>,
@@ -81,7 +98,9 @@ pub async fn start_node_with(
     let secret = secret_key(&secret)?;
     let builder = match mode {
         NetworkMode::Default => Endpoint::builder(presets::N0),
-        NetworkMode::LocalOnly => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled),
+        NetworkMode::LocalOnly => {
+            Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled)
+        }
     };
     let endpoint = builder
         .secret_key(secret)
@@ -91,9 +110,19 @@ pub async fn start_node_with(
         .map_err(|e| CoreError::Internal(format!("bind: {e}")))?;
 
     let contacts: Contacts = Arc::default();
-    tokio::spawn(accept_loop(endpoint.clone(), contacts.clone(), listener, options.clone()));
+    tokio::spawn(accept_loop(
+        endpoint.clone(),
+        contacts.clone(),
+        listener,
+        options.clone(),
+    ));
 
-    Ok(Arc::new(Node { endpoint, contacts, hints: RwLock::default(), options }))
+    Ok(Arc::new(Node {
+        endpoint,
+        contacts,
+        hints: RwLock::default(),
+        options,
+    }))
 }
 
 #[uniffi::export(async_runtime = "tokio")]
@@ -105,7 +134,11 @@ impl Node {
 
     /// Lokal gebundene Sockets (Adresse für direkte Verbindungen, z. B. im LAN).
     pub fn local_addrs(&self) -> Vec<String> {
-        self.endpoint.bound_sockets().iter().map(|a| a.to_string()).collect()
+        self.endpoint
+            .bound_sockets()
+            .iter()
+            .map(|a| a.to_string())
+            .collect()
     }
 
     pub fn add_contact(&self, peer: String) -> Result<(), CoreError> {
@@ -121,7 +154,12 @@ impl Node {
     }
 
     pub fn contacts(&self) -> Vec<String> {
-        self.contacts.read().expect("contacts lock").iter().map(|k| k.to_string()).collect()
+        self.contacts
+            .read()
+            .expect("contacts lock")
+            .iter()
+            .map(|k| k.to_string())
+            .collect()
     }
 
     /// Merkt sich eine direkte Adresse (`ip:port`) für einen Kontakt, zusätzlich zur Discovery.
@@ -157,7 +195,12 @@ impl Node {
             }
         }
 
-        let conn = match timeout(self.options.connect_timeout, self.endpoint.connect(addr, ALPN)).await {
+        let conn = match timeout(
+            self.options.connect_timeout,
+            self.endpoint.connect(addr, ALPN),
+        )
+        .await
+        {
             Ok(Ok(conn)) => conn,
             _ if self.endpoint.is_closed() => return Err(CoreError::Closed),
             _ => return Err(CoreError::Offline),
@@ -181,8 +224,11 @@ impl Node {
             .open_bi()
             .await
             .map_err(|e| classify(conn, CoreError::Protocol(format!("Stream öffnen: {e}"))))?;
-        write_message(&mut send, payload, max).await.map_err(|e| classify(conn, e))?;
-        send.finish().map_err(|e| CoreError::Protocol(format!("finish: {e}")))?;
+        write_message(&mut send, payload, max)
+            .await
+            .map_err(|e| classify(conn, e))?;
+        send.finish()
+            .map_err(|e| CoreError::Protocol(format!("finish: {e}")))?;
 
         match timeout(self.options.ack_timeout, read_ack(&mut recv)).await {
             Ok(Ok(true)) => Ok(()),
@@ -210,7 +256,12 @@ async fn accept_loop(
     options: NodeOptions,
 ) {
     while let Some(incoming) = endpoint.accept().await {
-        tokio::spawn(handle_connection(incoming, contacts.clone(), listener.clone(), options.clone()));
+        tokio::spawn(handle_connection(
+            incoming,
+            contacts.clone(),
+            listener.clone(),
+            options.clone(),
+        ));
     }
 }
 
@@ -253,7 +304,12 @@ async fn handle_stream(
         conn.close(VarInt::from_u32(CODE_UNAUTHORIZED), b"not a contact");
         return;
     }
-    let payload = match timeout(options.receive_timeout, read_message(&mut recv, options.max_message)).await {
+    let payload = match timeout(
+        options.receive_timeout,
+        read_message(&mut recv, options.max_message),
+    )
+    .await
+    {
         Ok(Ok(p)) => p,
         _ => {
             let _ = send.reset(VarInt::from_u32(CODE_PROTOCOL));
