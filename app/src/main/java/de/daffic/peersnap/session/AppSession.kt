@@ -119,7 +119,7 @@ class AppSession(
             }
             AppContainer.cleaner = cleaner
             scheduleExpiry()
-            return SessionState.Unlocked(db, secrets, started)
+            return SessionState.Unlocked(db, secrets, started, mediaStore)
         } catch (e: CancellationException) {
             rollback()
             throw e

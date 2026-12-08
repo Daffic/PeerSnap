@@ -67,4 +67,9 @@ data class Message(
     val messageId: String = MessageId.newHex(),
     /** Eingehend: wann das OPENED-Receipt beim Sender angekommen ist; null = noch zu senden (oder nicht geöffnet). */
     val receiptSentAt: Long? = null,
+    /** Ausgehende Medien: bereits vom Empfänger bestätigte Bytes (Resume). */
+    val sentOffset: Long = 0,
+    /** Ausgehende Medien: Größe und SHA-256 (Hex) der gespeicherten Datei, für das MediaOffer. */
+    val mediaSize: Long? = null,
+    val mediaSha256: String? = null,
 )

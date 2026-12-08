@@ -64,4 +64,11 @@ interface MessageDao {
 
     @Query("UPDATE messages SET receiptSentAt = :at WHERE id = :id")
     suspend fun markReceiptSent(id: Long, at: Long)
+
+    @Query("UPDATE messages SET sentOffset = :offset WHERE id = :id")
+    suspend fun setSentOffset(id: Long, offset: Long)
+
+    /** Entfernt Dateipfad und -schlüssel (die Datei ist dann nicht mehr entschlüsselbar). */
+    @Query("UPDATE messages SET content = '', fileKey = NULL WHERE id = :id")
+    suspend fun clearMediaFile(id: Long)
 }

@@ -105,4 +105,28 @@ class MigrationTest {
             c.moveToFirst(); assertEquals(1, c.getInt(0))
         }
     }
+
+    @Test fun migrate3To4_keepsRows_andAddsMediaColumnsWithDefaults() {
+        helper.createDatabase(name, 3).apply {
+            execSQL("INSERT INTO contacts (id, publicKey, alias, pairedAt, verified) VALUES (1, 'pk', 'A', 0, 1)")
+            execSQL(
+                "INSERT INTO messages (id, contactId, direction, type, status, content, createdAt, ttlMillis, viewCount, retryCount, messageId) " +
+                    "VALUES (1, 1, 'OUTGOING', 'TEXT', 'PENDING', 'hi', 1, 1000, 0, 0, 'm1')",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 4, true, AppDatabase.MIGRATION_3_4)
+        db.query("SELECT content, sentOffset, mediaSize, mediaSha256 FROM messages").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("hi", c.getString(0))
+            assertEquals(0L, c.getLong(1))
+            assertTrue(c.isNull(2))
+            assertTrue(c.isNull(3))
+        }
+    }
+
+    @Test fun migrate3To4_onEmptyDatabase_works() {
+        helper.createDatabase(name, 3).close()
+        helper.runMigrationsAndValidate(name, 4, true, AppDatabase.MIGRATION_3_4).close()
+    }
 }

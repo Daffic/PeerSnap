@@ -8,7 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
-@Database(entities = [Contact::class, Message::class], version = 3)
+@Database(entities = [Contact::class, Message::class], version = 4)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun contactDao(): ContactDao
     abstract fun messageDao(): MessageDao
@@ -36,6 +36,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Fügt Resume-Stand und Mediendaten für ausgehende Medien hinzu. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN sentOffset INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE messages ADD COLUMN mediaSize INTEGER")
+                db.execSQL("ALTER TABLE messages ADD COLUMN mediaSha256 TEXT")
+            }
+        }
+
         /**
          * Öffnet die mit [passphrase] verschlüsselte Datenbank.
          * [name] = null erzeugt eine In-Memory-DB (nur für Tests).
@@ -49,7 +58,7 @@ abstract class AppDatabase : RoomDatabase() {
             } else {
                 Room.databaseBuilder(app, AppDatabase::class.java, name)
             }
-            return builder.openHelperFactory(factory).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+            return builder.openHelperFactory(factory).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         }
     }
 }
