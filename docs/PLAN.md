@@ -24,7 +24,7 @@ P2P-Messenger (Android), 1:1, Snapchat-ähnliche Logik. Kein zentraler Chat-Serv
 
 1. Setup: Kotlin/Compose, Rust-Workspace, cargo-ndk, UniFFI
 2. Fundament: verschlüsselte Room-DB (Kontakt, Nachricht mit openedAt/expiresAt/viewState, Outbox), Schlüsselverwaltung, Ablauf-Worker
-3. NFC-Kopplung + Debug-Fallback
+3. NFC-Kopplung + Debug-Fallback (TODO später: QR-Code-Fallback für Geräte ohne NFC; Kontakt-Notizfeld gegen gleiche Aliase)
 4. Rust-P2P-Kern: Verbindung nur zu bekannten Keys; connect/send/onReceive/status
 5. Text-Messaging: Protokoll mit Ack, Retry, Postausgang, Foreground Service
 6. Medien: CameraX, Galerie-Kennzeichnung, Kompression, Chunk-Übertragung mit Resume, Einmal-Ansicht + Replay
