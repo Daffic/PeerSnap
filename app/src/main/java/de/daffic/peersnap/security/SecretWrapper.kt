@@ -13,3 +13,9 @@ class SecretCorruptedException(message: String, cause: Throwable? = null) : Exce
 
 /** Zugriff erfordert eine Nutzer-Authentifizierung (Biometrie/PIN). Die UI zeigt den Prompt und wiederholt. */
 class AuthRequiredException(cause: Throwable? = null) : Exception("User authentication required", cause)
+
+/** Der Schlüssel wurde dauerhaft ungültig (z. B. Displaysperre entfernt). Daten unwiederbringlich; UI bietet Reset an. */
+class KeyInvalidatedException(cause: Throwable? = null) : Exception("Keystore key permanently invalidated", cause)
+
+/** Auth-gebundene Schlüssel brauchen eine eingerichtete Displaysperre (PIN/Muster/Passwort). */
+class DeviceNotSecureException : Exception("Device has no secure lock screen")

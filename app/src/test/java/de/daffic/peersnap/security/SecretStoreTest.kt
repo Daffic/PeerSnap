@@ -77,6 +77,22 @@ class SecretStoreTest {
         assertThrows(AuthRequiredException::class.java) { store(locked).getOrCreate("db", 32) }
     }
 
+    @Test fun keyInvalidated_isPropagatedUnchanged() {
+        store().getOrCreate("db", 32)
+        val dead = XorWrapper(failWith = KeyInvalidatedException(RuntimeException("gone")))
+        assertThrows(KeyInvalidatedException::class.java) { store(dead).getOrCreate("db", 32) }
+    }
+
+    @Test fun authRequiredDuringCreate_leavesNoFilesBehind_andRetryWorks() {
+        val locked = object : SecretWrapper {
+            override fun wrap(plain: ByteArray): ByteArray = throw AuthRequiredException()
+            override fun unwrap(blob: ByteArray): ByteArray = blob
+        }
+        assertThrows(AuthRequiredException::class.java) { store(locked).getOrCreate("db", 32) }
+        assertEquals(0, tmp.root.list()!!.size)
+        assertEquals(32, store().getOrCreate("db", 32).size)
+    }
+
     @Test fun invalidName_isRejected() {
         assertThrows(IllegalArgumentException::class.java) { store().getOrCreate("../evil", 32) }
         assertThrows(IllegalArgumentException::class.java) { store().getOrCreate("", 32) }

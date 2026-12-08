@@ -25,6 +25,10 @@ class SecretStore(private val dir: File, private val wrapper: SecretWrapper) {
             wrapper.unwrap(blob)
         } catch (e: AuthRequiredException) {
             throw e
+        } catch (e: KeyInvalidatedException) {
+            throw e
+        } catch (e: DeviceNotSecureException) {
+            throw e
         } catch (e: Exception) {
             throw SecretCorruptedException("Secret '$name' nicht entschlüsselbar", e)
         }

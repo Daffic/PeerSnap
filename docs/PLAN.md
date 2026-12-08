@@ -18,7 +18,7 @@ P2P-Messenger (Android), 1:1, Snapchat-ähnliche Logik. Kein zentraler Chat-Serv
 | Kompression | Bilder skalieren (WebP/JPEG), Video via Media3 Transformer (H.264, reduzierte Auflösung/Bitrate) |
 | Schutz | FLAG_SECURE, verschlüsselte DB (SQLCipher), Medien verschlüsselt im internen Speicher, Keys im Keystore, App-Sperre (PIN/Biometrie) am Ende |
 | Tests | Echte Geräte Android 15 + 17; Emulator für alles außer NFC |
-| minSdk | 29 |
+| minSdk | 30 (wegen Auth-gebundenem Keystore-Schlüssel) |
 
 ## Arbeitspakete
 
