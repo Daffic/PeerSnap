@@ -9,7 +9,6 @@ pub(crate) fn secret_key(secret: &[u8]) -> Result<SecretKey, CoreError> {
 }
 
 /// Public Key als 64 Zeichen Hex (Kontakt-ID, wird per NFC/QR ausgetauscht).
-#[uniffi::export]
 pub fn public_key_from_secret(secret: &[u8]) -> Result<String, CoreError> {
     Ok(secret_key(secret)?.public().to_string())
 }

@@ -17,3 +17,8 @@ uniffi = { version = "0.33", features = ["cli", "tokio"] }
 iroh = "1.6"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util"] }
 thiserror = "2"
+
+[profile.release]
+# Kleinere .so für Android. Panics bleiben aktiv (kein "abort"), damit ein fehlerhafter Callback die App nicht beendet.
+strip = true
+lto = "thin"
