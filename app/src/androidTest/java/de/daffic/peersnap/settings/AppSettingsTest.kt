@@ -23,4 +23,10 @@ class AppSettingsTest {
         AppSettings(context, prefsName).showSenderInNotifications = false
         assertFalse(AppSettings(context, prefsName).showSenderInNotifications)
     }
+
+    @Test fun autostartHint_isNotDismissedByDefault_andPersistsWhenDismissed() {
+        assertFalse(AppSettings(context, prefsName).autostartHintDismissed)
+        AppSettings(context, prefsName).autostartHintDismissed = true
+        assertTrue(AppSettings(context, prefsName).autostartHintDismissed)
+    }
 }
