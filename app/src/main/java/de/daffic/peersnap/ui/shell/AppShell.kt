@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import de.daffic.peersnap.chats.ChatBubbles
 import de.daffic.peersnap.chats.ChatSummaries
+import de.daffic.peersnap.chats.Outbox
 import de.daffic.peersnap.contacts.ContactService
 import de.daffic.peersnap.data.Direction
 import de.daffic.peersnap.data.MediaSource
@@ -115,6 +116,7 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
     DisposableEffect(monitor) { monitor.start(); onDispose { monitor.stop() } }
     val network by monitor.status.collectAsState()
 
+    val outbox = remember(contacts, messages, now) { Outbox.build(contacts, messages, now) }
     val summaries by remember { derivedStateOf { ChatSummaries.build(contacts, messages, now) } }
     val openContact = contacts.firstOrNull { it.id == openChatId }
 
@@ -161,7 +163,7 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                     AnimatedContent(tab, transitionSpec = { fadeIn(spring(stiffness = 300f)) + scaleIn(initialScale = 0.96f) togetherWith fadeOut() + scaleOut(targetScale = 0.96f) }, label = "tab") { current ->
                         when (current) {
                             Tab.CHATS -> ChatListScreen(summaries, now, onOpen = { openChatId = it }, onPair = { pairing = true })
-                            Tab.SETTINGS -> SettingsScreen(state.node.publicKey(), onCopyKey = { copyToClipboard(context, "PeerSnap-Key", state.node.publicKey()) })
+                            Tab.SETTINGS -> SettingsScreen(state.node.publicKey(), onCopyKey = { copyToClipboard(context, "PeerSnap-Key", state.node.publicKey()) }, outbox = outbox)
                         }
                     }
                 } else {

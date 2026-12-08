@@ -17,12 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import de.daffic.peersnap.chats.OutboxItem
 import de.daffic.peersnap.ui.SettingsSection
 import de.daffic.peersnap.ui.glass.glass
 
 /** Einstellungs-Tab: eigener Key, Benachrichtigungen, Akku/Autostart. */
 @Composable
-fun SettingsScreen(ownKey: String, onCopyKey: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(ownKey: String, onCopyKey: () -> Unit, modifier: Modifier = Modifier, outbox: List<OutboxItem> = emptyList()) {
     Column(
         modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 120.dp),
@@ -34,6 +35,7 @@ fun SettingsScreen(ownKey: String, onCopyKey: () -> Unit, modifier: Modifier = M
             Text(ownKey, style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onCopyKey, modifier = Modifier.testTag("copy-key")) { Text("Key kopieren") }
         }
+        GlassCard { OutboxCard(outbox) }
         GlassCard {
             Text("Benachrichtigungen & Betrieb", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SettingsSection()
