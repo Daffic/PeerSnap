@@ -1,6 +1,12 @@
 // Proc-Macro-Variante von UniFFI: Annotationen statt separater .udl-Datei.
 uniffi::setup_scaffolding!();
 
+mod error;
+mod identity;
+mod proto;
+
+pub use error::CoreError;
+
 /// Roundtrip-Test: Rust -> Kotlin.
 #[uniffi::export]
 pub fn hello(name: String) -> String {

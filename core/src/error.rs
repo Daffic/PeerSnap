@@ -1,0 +1,22 @@
+/// Fehler, die über die UniFFI-Grenze nach Kotlin gehen.
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum CoreError {
+    #[error("ungültiges Identity-Secret (erwartet 32 Bytes)")]
+    InvalidSecret,
+    #[error("ungültiger Public Key")]
+    InvalidPublicKey,
+    #[error("ungültige Adresse: {0}")]
+    InvalidAddress(String),
+    #[error("Nachricht zu groß (max {max} Bytes)")]
+    TooLarge { max: u64 },
+    #[error("Kontakt nicht erreichbar")]
+    Offline,
+    #[error("Kontakt hat die Nachricht abgelehnt")]
+    Rejected,
+    #[error("Protokollfehler: {0}")]
+    Protocol(String),
+    #[error("Node ist beendet")]
+    Closed,
+    #[error("interner Fehler: {0}")]
+    Internal(String),
+}
