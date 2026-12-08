@@ -70,5 +70,6 @@ Regel: Eingehende Nachrichten, die 30 Tage ungeöffnet bleiben, werden verworfen
 - Auf gerooteten Geräten sind Medien nicht vollständig vor Kopieren schützbar.
 
 ## Vermerke für später
-- Benachrichtigungen über neue nachrichten sind auch in den "Stummen" benachrichtigungen und werden dem nutzer nicht direkt angezeigt. er sieht sie erst wenn er im benachtichtigungsmenü nachsieht
-- Nachrichten (Text) können nicht ausgewählt und kopiert werden. BZw. links daruas können nicht geöffnet werden
+
+- Erledigt: Benachrichtigungen erscheinen jetzt oben am Bildschirm (Kanal `messages_v2`, Wichtigkeit hoch; der alte Kanal wird entfernt). Der Inhalt bleibt weiterhin generisch.
+- Erledigt: Nachrichtentext lässt sich markieren und kopieren, http/https-Links sind anklickbar.

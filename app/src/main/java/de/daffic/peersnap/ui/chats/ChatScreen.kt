@@ -1,5 +1,9 @@
 package de.daffic.peersnap.ui.chats
 
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.foundation.text.selection.SelectionContainer
 import de.daffic.peersnap.chats.ChatTexts
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -197,7 +201,11 @@ private fun Bubble(b: BubbleModel, alias: String, onMedia: (Long) -> Unit, modif
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val onColor = if (out) Color.White else MaterialTheme.colorScheme.onSurface
-                b.text?.let { Text(it, color = onColor, style = MaterialTheme.typography.bodyLarge) }
+                b.text?.let { text ->
+                    val linkStyles = TextLinkStyles(SpanStyle(color = onColor, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Medium))
+                    // Lang drücken markiert und kopiert Text; Links öffnen im Browser (nur http/https, siehe LinkFinder).
+                    SelectionContainer { Text(remember(text, onColor) { linkify(text, linkStyles) }, color = onColor, style = MaterialTheme.typography.bodyLarge) }
+                }
                 b.mediaLabel?.let { label ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(if (b.type == MessageType.VIDEO) Icons.Default.PlayCircle else Icons.Default.Image, null, tint = onColor)

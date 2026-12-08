@@ -25,9 +25,8 @@ class MessageNotifier(context: Context, private val settings: AppSettings) {
             Log.d(TAG, "keine Benachrichtigung: vom Nutzer deaktiviert")
             return
         }
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Nachrichten", NotificationManager.IMPORTANCE_DEFAULT),
-        )
+        MessageChannel.LEGACY_IDS.forEach(manager::deleteNotificationChannel)
+        manager.createNotificationChannel(NotificationChannel(MessageChannel.ID, MessageChannel.NAME, MessageChannel.IMPORTANCE))
 
         val show = settings.showSenderInNotifications
         val text = NotificationContent.forNewMessage(show, contact.alias)
@@ -36,12 +35,13 @@ class MessageNotifier(context: Context, private val settings: AppSettings) {
             context, 0, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val publicNotification = Notification.Builder(context, CHANNEL_ID)
+        val publicNotification = Notification.Builder(context, MessageChannel.ID)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(public.title).setContentText(public.text)
             .build()
-        val notification = Notification.Builder(context, CHANNEL_ID)
+        val notification = Notification.Builder(context, MessageChannel.ID)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setCategory(MessageChannel.CATEGORY)
             .setContentTitle(text.title).setContentText(text.text)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(publicNotification)
@@ -55,6 +55,5 @@ class MessageNotifier(context: Context, private val settings: AppSettings) {
 
     private companion object {
         const val TAG = "MessageNotifier"
-        const val CHANNEL_ID = "messages"
     }
 }
