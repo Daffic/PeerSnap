@@ -1,0 +1,174 @@
+package de.daffic.peersnap.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import de.daffic.peersnap.contacts.ContactService
+import de.daffic.peersnap.contacts.DuplicateContactException
+import de.daffic.peersnap.data.Contact
+import de.daffic.peersnap.data.Direction
+import de.daffic.peersnap.data.Message
+import de.daffic.peersnap.data.MessagePolicy
+import de.daffic.peersnap.data.MessageStatus
+import de.daffic.peersnap.messaging.Messenger
+import de.daffic.peersnap.session.SessionState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import uniffi.peersnap_core.CoreException
+
+/**
+ * Entwickler-Screen für Paket 4: eigener Key, Kontakte per Key + Alias, einfacher Text-Chat.
+ * Wird durch die echte UI (Paket 8) und die NFC-Kopplung (Paket 3) ersetzt.
+ */
+@Composable
+fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
+    val db = state.db
+    val contactService = remember(state) { ContactService(db, state.node) }
+    val messenger = remember(state) { Messenger(db, state.node) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val contacts by db.contactDao().observeAll().collectAsState(emptyList())
+    var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val selected = contacts.firstOrNull { it.id == selectedId }
+
+    // Postausgang regelmäßig erneut versuchen (der echte Hintergrunddienst folgt in Paket 5).
+    LaunchedEffect(messenger) {
+        while (true) {
+            messenger.flush()
+            delay(10_000)
+        }
+    }
+
+    // imePadding: Die Tastatur darf Eingabefeld und Senden-Knopf nicht verdecken.
+    Column(modifier.fillMaxSize().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val ownKey = state.node.publicKey()
+        Text("Mein Key", style = MaterialTheme.typography.labelMedium)
+        Text(ownKey, style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { copy(context, ownKey) }) { Text("Key kopieren") }
+        HorizontalDivider()
+
+        AddContact(onAdd = { key, alias ->
+            scope.launch { error = runCatching { contactService.add(key, alias) }.exceptionOrNull()?.let(::describe) }
+        })
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        HorizontalDivider()
+
+        Text("Kontakte", style = MaterialTheme.typography.labelMedium)
+        LazyColumn(Modifier.weight(0.35f)) {
+            items(contacts, key = { it.id }) { c ->
+                Text(
+                    text = (if (c.id == selectedId) "▶ " else "") + c.alias + "  (" + c.publicKey.take(8) + "…)",
+                    modifier = Modifier.fillMaxWidth().clickable { selectedId = c.id }.padding(vertical = 6.dp),
+                )
+            }
+        }
+        HorizontalDivider()
+
+        if (selected == null) {
+            Text("Kontakt antippen, um zu chatten.", Modifier.weight(0.65f))
+        } else {
+            Chat(
+                contact = selected,
+                db = state.db,
+                modifier = Modifier.weight(0.65f),
+                onSend = { text -> scope.launch { error = runCatching { messenger.sendText(selected.id, text) }.exceptionOrNull()?.let(::describe) } },
+                onDelete = { scope.launch { contactService.remove(selected.id); selectedId = null } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddContact(onAdd: (key: String, alias: String) -> Unit) {
+    var key by rememberSaveable { mutableStateOf("") }
+    var alias by rememberSaveable { mutableStateOf("") }
+    Text("Kontakt hinzufügen", style = MaterialTheme.typography.labelMedium)
+    OutlinedTextField(key, { key = it }, label = { Text("Public Key des Kontakts") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(alias, { alias = it }, label = { Text("Alias") }, singleLine = true, modifier = Modifier.weight(1f))
+        Button(onClick = { onAdd(key, alias); key = ""; alias = "" }) { Text("Hinzufügen") }
+    }
+}
+
+@Composable
+private fun Chat(
+    contact: Contact,
+    db: de.daffic.peersnap.data.AppDatabase,
+    onSend: (String) -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val messages by db.messageDao().observeChat(contact.id).collectAsState(emptyList())
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(5_000) } }
+    var input by rememberSaveable(contact.id) { mutableStateOf("") }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Chat mit ${contact.alias}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = onDelete) { Text("Kontakt löschen") }
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            // Abgelaufene Nachrichten sofort ausblenden; der Worker räumt sie später auf.
+            items(messages.filterNot { MessagePolicy.isExpired(it, now) }, key = { it.id }) { Text(line(it, contact.alias)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(input, { input = it }, label = { Text("Nachricht") }, modifier = Modifier.weight(1f))
+            Button(onClick = { onSend(input); input = "" }, enabled = input.isNotBlank()) { Text("Senden") }
+        }
+    }
+}
+
+private fun line(m: Message, alias: String): String =
+    if (m.direction == Direction.OUTGOING) {
+        val state = when {
+            m.openedAt != null -> "gelesen"
+            m.status == MessageStatus.DELIVERED -> "zugestellt"
+            else -> "wartet (${m.retryCount} Versuche)"
+        }
+        "Ich: ${m.content}  [$state]"
+    } else {
+        "$alias: ${m.content}"
+    }
+
+private fun describe(e: Throwable): String = when (e) {
+    is DuplicateContactException -> "Dieser Kontakt existiert bereits."
+    is CoreException.InvalidPublicKey -> "Ungültiger Public Key."
+    is IllegalArgumentException -> e.message ?: "Ungültige Eingabe."
+    else -> "Fehler: ${e.message ?: e::class.simpleName}"
+}
+
+private fun copy(context: Context, text: String) {
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("PeerSnap-Key", text))
+}

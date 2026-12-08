@@ -29,9 +29,9 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import de.daffic.peersnap.session.AppSession
 import de.daffic.peersnap.session.SessionState
+import de.daffic.peersnap.ui.DebugScreen
 import de.daffic.peersnap.ui.theme.PeerSnapTheme
 import kotlinx.coroutines.launch
-import uniffi.peersnap_core.hello
 
 // Platzhalter-UI für Paket 2: zeigt nur den Entsperr-Ablauf. Echte Screens kommen in Paket 8.
 class MainActivity : FragmentActivity() {
@@ -44,12 +44,15 @@ class MainActivity : FragmentActivity() {
             PeerSnapTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
                     val state by session.state.collectAsState()
-                    GateScreen(
-                        state = state,
-                        onUnlock = ::showAuthPrompt,
-                        onReset = { lifecycleScope.launch { session.reset() } },
-                        modifier = Modifier.padding(padding),
-                    )
+                    when (val current = state) {
+                        is SessionState.Unlocked -> DebugScreen(current, Modifier.padding(padding))
+                        else -> GateScreen(
+                            state = current,
+                            onUnlock = ::showAuthPrompt,
+                            onReset = { lifecycleScope.launch { session.reset() } },
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
                 }
             }
         }
@@ -108,10 +111,7 @@ private fun GateScreen(
                 }
             }
             is SessionState.StartFailed -> Text("Start fehlgeschlagen: ${state.reason}")
-            is SessionState.Unlocked -> {
-                Text("Entsperrt.")
-                Text(hello("PeerSnap"))
-            }
+            is SessionState.Unlocked -> Text("Entsperrt.")
         }
     }
 }
