@@ -33,3 +33,7 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Rust-Build-Artefakte (erzeugt von scripts/build-core.sh)
+app/src/main/jniLibs/
+app/src/main/java/uniffi/

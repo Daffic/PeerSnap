@@ -1,0 +1,16 @@
+[package]
+name = "peersnap_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+# cdylib: .so für Android, lib: für Tests und den bindgen-Binary
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+# Generiert die Kotlin-Bindings aus der gebauten Bibliothek
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+
+[dependencies]
+uniffi = { version = "0.33", features = ["cli"] }
