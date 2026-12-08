@@ -11,11 +11,12 @@ P2P-Messenger (Android), 1:1, Snapchat-ähnliche Logik. Kein zentraler Chat-Serv
 | Netzwerk | Rust-Kern (iroh/QUIC, Relay-Fallback), per UniFFI an Kotlin gebunden |
 | Inhalte | Text, Bild, Video (max. 60 s) |
 | Medien | Keine Vorschau. Einmal ansehen + ein Replay, nur solange Timer läuft |
-| Timer | Startet beim Öffnen (Text: beim Ansehen des Verlaufs). Danach sicheres Löschen. Dauer: TODO (Konfigwert, Text/Medien getrennt) |
+| Timer | Startet beim Öffnen (Text: beim Ansehen des Verlaufs). Danach sicheres Löschen. Eine gemeinsame Dauer pro Chat für Text und Medien (Standard 24 h, vom Sender bestimmt) |
 | Text | Sichtbar bis Ablauf |
 | Zustellung | Lokale Queue mit Retry + Postausgang-Screen. Verwerfen nach 1 Monat |
 | Kamera | Eigene Kamera (CameraX). Galerie-Import möglich, beim Empfänger als "Galerie" gekennzeichnet |
-| Kompression | Bilder skalieren (WebP/JPEG), Video via Media3 Transformer (H.264, reduzierte Auflösung/Bitrate) |
+| Kompression | Bilder: 1920 px lange Seite, WebP lossy q80. Video: Media3 Transformer, 720p, H.264, ca. 2 Mbit/s, max. 60 s |
+| Eigene Kopie | Sender sieht gesendete Medien nicht erneut. Datei wird nach Zustellung beim Sender gelöscht, es bleibt nur der Status |
 | Schutz | FLAG_SECURE, verschlüsselte DB (SQLCipher), Medien verschlüsselt im internen Speicher, Keys im Keystore, App-Sperre (PIN/Biometrie) am Ende |
 | Tests | Echte Geräte Android 15 + 17; Emulator für alles außer NFC |
 | minSdk | 30 (wegen Auth-gebundenem Keystore-Schlüssel) |
@@ -32,6 +33,18 @@ P2P-Messenger (Android), 1:1, Snapchat-ähnliche Logik. Kein zentraler Chat-Serv
 8. UI: Kontaktliste, Chat, Pairing, Kamera, Postausgang
 9. Tests & Härtung: NAT (WLAN/Mobilfunk), Offline/Retry, Ablauflogik, Akku
 10. Abschluss: App-Sperre, Signing, Release
+
+## Paket 6: Medien (Teilschritte)
+
+Übertragung: `MediaOffer` (Art, Quelle, Größe, SHA-256, TTL; deren `message_id` ist die Medien-ID) gefolgt von `MediaChunk` (media_id, offset, data), je Chunk ein Stream mit Ack (max. 256 KiB, Protokollgrenze 1 MiB, Medium max. 64 MiB).
+Resume: Der Sender merkt sich den zuletzt bestätigten Offset. Chunks mit bereits vorhandenem Offset werden als Duplikat bestätigt, Chunks mit Lücke abgelehnt (Sender beginnt dann neu bei 0, z. B. nach Prozess-Tod des Empfängers). Der Empfänger prüft am Ende die SHA-256.
+
+1. Protokoll: Envelope um MediaOffer/MediaChunk erweitern (Rust, Golden-Tests)
+2. Empfang: Chunks entgegennehmen, verschlüsselt speichern (EncryptedMediaStore), Prüfsumme, Message-Zeile erst bei Vollständigkeit (DB v4)
+3. Senden: Medien-Postausgang mit Offset, Resume, Datei nach Zustellung löschen
+4. Kompression: Bild (Skalieren, WebP), Video (Media3 Transformer)
+5. Aufnahme: CameraX (Foto, Video max. 60 s), Galerie-Import mit Kennzeichnung
+6. Ansicht: Einmal + ein Replay, Wiedergabe ohne Klartextdatei, FLAG_SECURE
 
 ## Hintergrundbetrieb (Paket 5)
 

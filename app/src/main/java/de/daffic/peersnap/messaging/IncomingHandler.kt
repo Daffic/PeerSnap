@@ -38,10 +38,17 @@ class IncomingHandler(
             false
         } else {
             when (val body = envelope.body) {
-                is EnvelopeBody.Text -> if (storeText(contact.id, envelope.messageId, body)) notifyNewText(contact)
-                is EnvelopeBody.Receipt -> applyReceipt(contact.id, body)
+                is EnvelopeBody.Text -> {
+                    if (storeText(contact.id, envelope.messageId, body)) notifyNewText(contact)
+                    true
+                }
+                is EnvelopeBody.Receipt -> {
+                    applyReceipt(contact.id, body)
+                    true
+                }
+                // TODO(Paket 6.2): Medien entgegennehmen. Bis dahin ablehnen: der Sender behält sie im Postausgang.
+                is EnvelopeBody.MediaOffer, is EnvelopeBody.MediaChunk -> false
             }
-            true
         }
     } catch (e: CancellationException) {
         // Wurde *unser* Aufruf abgebrochen, weiterreichen. Sonst stammt sie aus der (z. B. geschlossenen) DB: nicht gespeichert.

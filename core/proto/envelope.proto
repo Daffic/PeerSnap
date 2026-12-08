@@ -10,7 +10,8 @@ message Envelope {
   oneof body {
     Text text = 10;
     Receipt receipt = 11;
-    // Medien folgen in einem späteren Paket (neue Feldnummer, abwärtskompatibel).
+    MediaOffer media_offer = 12;
+    MediaChunk media_chunk = 13;
   }
 }
 
@@ -28,4 +29,32 @@ message Receipt {
 enum ReceiptKind {
   RECEIPT_KIND_UNSPECIFIED = 0;
   RECEIPT_KIND_OPENED = 1;
+}
+
+// Ankündigung eines Mediums. Die message_id des Envelopes ist die Medien-ID.
+message MediaOffer {
+  MediaKind kind = 1;
+  MediaSource source = 2;
+  uint64 total_size = 3;  // Bytes der (komprimierten) Datei
+  bytes sha256 = 4;       // 32 Bytes, über die gesamte Datei
+  uint64 ttl_millis = 5;  // Lebensdauer ab dem Öffnen
+}
+
+// Ein Stück der Datei. Wird in Reihenfolge gesendet und einzeln bestätigt.
+message MediaChunk {
+  bytes media_id = 1;     // message_id des zugehörigen MediaOffer
+  uint64 offset = 2;
+  bytes data = 3;
+}
+
+enum MediaKind {
+  MEDIA_KIND_UNSPECIFIED = 0;
+  MEDIA_KIND_IMAGE = 1;
+  MEDIA_KIND_VIDEO = 2;
+}
+
+enum MediaSource {
+  MEDIA_SOURCE_UNSPECIFIED = 0;
+  MEDIA_SOURCE_CAMERA = 1;
+  MEDIA_SOURCE_GALLERY = 2;
 }
