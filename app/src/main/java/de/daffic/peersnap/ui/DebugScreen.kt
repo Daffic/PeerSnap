@@ -47,6 +47,8 @@ import de.daffic.peersnap.data.MessagePolicy
 import de.daffic.peersnap.data.MessageStatus
 import de.daffic.peersnap.data.MessageType
 import de.daffic.peersnap.media.MediaSender
+import de.daffic.peersnap.media.MediaViewer
+import de.daffic.peersnap.media.ViewableMedia
 import de.daffic.peersnap.network.NetworkMonitor
 import de.daffic.peersnap.network.NetworkStatus
 import de.daffic.peersnap.session.SessionState
@@ -93,6 +95,13 @@ fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val id = selectedId
         if (uri != null && id != null) enqueue(id) { mediaSender.enqueuePicked(id, uri) }
+    }
+
+    val viewer = remember(state) { MediaViewer(db) }
+    var viewing by remember { mutableStateOf<ViewableMedia?>(null) }
+    viewing?.let { v ->
+        MediaViewerScreen(v, state.mediaStore ?: return@let, System::currentTimeMillis, onClose = { viewing = null }, modifier = modifier)
+        return
     }
 
     if (capturing && selected != null) {
@@ -162,6 +171,15 @@ fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                 onDelete = { scope.launch { contactService.remove(selected.id); selectedId = null } },
                 onViewed = { messenger.markChatOpened(selected.id) },
                 busy = busy,
+                onView = { id ->
+                    scope.launch {
+                        val opened = viewer.open(id)
+                        if (opened == null) error = "Nicht mehr ansehbar." else {
+                            viewing = opened
+                            messenger.flush(onlyContact = selected.id) // sendet die Öffnungsbestätigung
+                        }
+                    }
+                },
                 onCamera = { capturing = true },
                 onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             )
@@ -189,6 +207,7 @@ private fun Chat(
     onDelete: () -> Unit,
     onViewed: suspend () -> Unit,
     busy: Boolean,
+    onView: (Long) -> Unit,
     onCamera: () -> Unit,
     onPick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -208,7 +227,14 @@ private fun Chat(
         }
         LazyColumn(Modifier.weight(1f)) {
             // Abgelaufene Nachrichten sofort ausblenden; der Worker räumt sie später auf.
-            items(messages.filterNot { MessagePolicy.isExpired(it, now) }, key = { it.id }) { Text(line(it, contact.alias)) }
+            items(messages.filterNot { MessagePolicy.isExpired(it, now) }, key = { it.id }) { m ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(line(m, contact.alias), Modifier.weight(1f))
+                    if (m.type != MessageType.TEXT && MessagePolicy.canView(m, now)) {
+                        TextButton(onClick = { onView(m.id) }) { Text(if (m.viewCount == 0) "Ansehen" else "Replay") }
+                    }
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onCamera, enabled = !busy) { Text("Kamera") }
