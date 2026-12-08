@@ -111,7 +111,7 @@ fun GlassMenu(visible: Boolean, onDismiss: () -> Unit, items: List<MenuItem>, mo
             val shape = RoundedCornerShape(20.dp)
             Column(
                 Modifier.width(IntrinsicSize.Max).glass(shape, 0.5f)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)).padding(vertical = 6.dp),
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)).padding(vertical = 6.dp),
             ) {
                 items.forEach { item ->
                     Text(
@@ -147,7 +147,7 @@ fun GlassSheet(visible: Boolean, onDismiss: () -> Unit, modifier: Modifier = Mod
             val shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
             Column(
                 Modifier.fillMaxWidth().glass(shape, 0.6f)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
                     .pointerInput(Unit) { detectTapGestures { } }
                     .navigationBarsPadding().imePadding().padding(top = 12.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

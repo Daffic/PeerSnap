@@ -207,4 +207,31 @@ class ContactServiceTest {
         service.setTtl(id, 3_600_000L)
         assertEquals(86_400_000L, db.messageDao().getById(mid)!!.ttlMillis)
     }
+
+    @Test fun setNote_storesTrimmedText_andEmptyClears(): Unit = runBlocking {
+        val id = service.add(keyBob, "Bob")
+        assertEquals("", db.contactDao().getById(id)!!.note)
+        assertTrue(service.setNote(id, "  Kollege aus Köln \n"))
+        assertEquals("Kollege aus Köln", db.contactDao().getById(id)!!.note)
+        assertTrue(service.setNote(id, "   "))
+        assertEquals("", db.contactDao().getById(id)!!.note)
+    }
+
+    @Test fun setNote_unknownContact_returnsFalse(): Unit = runBlocking {
+        assertFalse(service.setNote(999, "x"))
+    }
+
+    @Test fun setNote_limitsLength(): Unit = runBlocking {
+        val id = service.add(keyBob, "Bob")
+        assertTrue(service.setNote(id, "a".repeat(ContactService.MAX_NOTE_LENGTH)))
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { service.setNote(id, "a".repeat(ContactService.MAX_NOTE_LENGTH + 1)) } }
+        assertEquals(ContactService.MAX_NOTE_LENGTH, db.contactDao().getById(id)!!.note.length)
+    }
+
+    @Test fun noteSurvivesRename(): Unit = runBlocking {
+        val id = service.add(keyBob, "Bob")
+        service.setNote(id, "Notiz")
+        service.rename(id, "Robert")
+        assertEquals("Notiz", db.contactDao().getById(id)!!.note)
+    }
 }

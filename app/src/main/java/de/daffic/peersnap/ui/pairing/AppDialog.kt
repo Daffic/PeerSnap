@@ -82,7 +82,7 @@ fun AppDialog(
     // Bevorzugt im App-Fenster (Glas, FLAG_SECURE der Activity). Ohne Host als eigenes, gesichertes Fenster.
     val hosted = HostedDialog(onDismiss) {
         val colors = MaterialTheme.colorScheme
-        card(Modifier.glass(shape, 0.6f).background(colors.surface.copy(alpha = 0.6f)))
+        card(Modifier.glass(shape, 0.6f).background(colors.surface.copy(alpha = 0.97f)))
     }
     if (hosted) return
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn)) {

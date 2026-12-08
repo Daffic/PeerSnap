@@ -129,4 +129,22 @@ class MigrationTest {
         helper.createDatabase(name, 3).close()
         helper.runMigrationsAndValidate(name, 4, true, AppDatabase.MIGRATION_3_4).close()
     }
+
+    @Test fun migrate4To5_keepsContacts_andAddsEmptyNote() {
+        helper.createDatabase(name, 4).apply {
+            execSQL("INSERT INTO contacts (id, publicKey, alias, pairedAt, verified) VALUES (1, 'pk', 'A', 0, 1)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 5, true, AppDatabase.MIGRATION_4_5)
+        db.query("SELECT alias, note FROM contacts").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("A", c.getString(0))
+            assertEquals("", c.getString(1))
+        }
+    }
+
+    @Test fun migrate4To5_onEmptyDatabase_works() {
+        helper.createDatabase(name, 4).close()
+        helper.runMigrationsAndValidate(name, 5, true, AppDatabase.MIGRATION_4_5).close()
+    }
 }

@@ -90,11 +90,14 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
     ttlMillis: Long? = null,
     onSetTtl: (Long?) -> Unit = {},
+    note: String = "",
+    verified: Boolean = false,
+    onSaveContact: suspend (alias: String, note: String) -> String? = { _, _ -> null },
 ) {
     GlassHost(
         modifier = modifier.imePadding(),
         body = { ChatBody(bubbles, onMedia) },
-        overlay = { ChatOverlay(alias, contactKey, busy, onBack, onSend, onCamera, onPick, onDeleteContact, ttlMillis, onSetTtl) },
+        overlay = { ChatOverlay(alias, contactKey, busy, onBack, onSend, onCamera, onPick, onDeleteContact, ttlMillis, onSetTtl, note, verified, onSaveContact) },
     )
 }
 
@@ -135,16 +138,22 @@ fun BoxScope.ChatOverlay(
     onDeleteContact: () -> Unit,
     ttlMillis: Long? = null,
     onSetTtl: (Long?) -> Unit = {},
+    note: String = "",
+    verified: Boolean = false,
+    onSaveContact: suspend (alias: String, note: String) -> String? = { _, _ -> null },
 ) {
     var menu by remember { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf(false) }
     var timer by rememberSaveable { mutableStateOf(false) }
+    var details by rememberSaveable { mutableStateOf(false) }
     TopBar(alias, contactKey, onBack, onMenu = { menu = true }, Modifier.align(Alignment.TopCenter))
     InputBar(busy, onSend, onCamera, onPick, Modifier.align(Alignment.BottomCenter))
     GlassMenu(menu, { menu = false }, listOf(
+        MenuItem("Kontakt-Details", "menu-details") { details = true },
         MenuItem(TtlOptions.menuLabel(ttlMillis, MessagePolicy.DEFAULT_TTL_MILLIS), "menu-timer") { timer = true },
         MenuItem("Kontakt löschen", "menu-delete", destructive = true) { confirm = true },
     ))
+    if (details) ContactDetailDialog(alias, note, contactKey, verified, onSaveContact, onDismiss = { details = false })
     if (timer) TtlDialog(ttlMillis, MessagePolicy.DEFAULT_TTL_MILLIS, onSetTtl, onDismiss = { timer = false })
     if (confirm) {
         AppDialog(

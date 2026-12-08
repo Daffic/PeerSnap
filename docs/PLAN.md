@@ -52,7 +52,7 @@ Design: modern, schlicht, Glas-Optik (Unschärfe + Tönung + heller Rand, Haze),
 
 1. Fundament: Theme, Glas-Modifier, Shell mit Tabs (Chats, Einstellungen), Chatliste, Chat mit Blasen, Pairing-Sheet (Auswahl NFC/QR) — erledigt
 2. QR-Pairing: eigenen Key als QR zeigen, scannen (CameraX + ZXing), Alias vergeben — erledigt. Beide Seiten scannen jeweils den Code der anderen; der eigene Code ist durch FLAG_SECURE nicht als Screenshot teilbar
-3. Einstellungen ausbauen: Timer pro Chat (Chat-Menü → Timer, 1 h bis 7 Tage, "Standard" = 24 h; gilt nur für neue Nachrichten) — erledigt; offen: Kontaktdetails (Notizfeld), Postausgang-Ansicht
+3. Einstellungen ausbauen: Timer pro Chat (Chat-Menü → Timer, 1 h bis 7 Tage, "Standard" = 24 h; gilt nur für neue Nachrichten) — erledigt; Kontaktdetails (Alias ändern, Notiz, Verifiziert-Status; DB v5) — erledigt; offen: Postausgang-Ansicht
 4. Feinschliff: Animationen, Leerzustände, Tablet/Querformat, Zugänglichkeit; Drehen der Medienansicht
 
 Regel: Eingehende Nachrichten, die 30 Tage ungeöffnet bleiben, werden verworfen (Empfänger wie Sender).

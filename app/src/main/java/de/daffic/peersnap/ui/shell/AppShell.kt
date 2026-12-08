@@ -195,6 +195,11 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                         onDeleteContact = { scope.launch { contactService.remove(contact.id); openChatId = null } },
                         ttlMillis = contact.ttlMillis,
                         onSetTtl = { ttl -> scope.launch { contactService.setTtl(contact.id, ttl) } },
+                        note = contact.note,
+                        verified = contact.verified,
+                        onSaveContact = { alias, note ->
+                            runCatching { contactService.rename(contact.id, alias); contactService.setNote(contact.id, note) }.exceptionOrNull()?.let(::describe)
+                        },
                     )
                 }
             },

@@ -41,4 +41,18 @@ class ChatTimerUiTest {
         rule.onNodeWithTag("menu-timer", useUnmergedTree = true).assertIsDisplayed()
         rule.onNode(androidx.compose.ui.test.hasText("Timer: 7 Tage"), useUnmergedTree = true).assertIsDisplayed()
     }
+
+    @Test fun menu_detailsSavesAliasAndNote() {
+        val saved = mutableListOf<Pair<String, String>>()
+        rule.setContent {
+            PeerSnapTheme {
+                ChatScreen("Alice", "k1", emptyList(), false, {}, {}, {}, {}, {}, {}, note = "alt", verified = true, onSaveContact = { a, n -> saved += a to n; null })
+            }
+        }
+        tag("menu").performClick()
+        tag("menu-details").performClick()
+        tag("detail-save").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("Alice" to "alt"), saved)
+    }
 }

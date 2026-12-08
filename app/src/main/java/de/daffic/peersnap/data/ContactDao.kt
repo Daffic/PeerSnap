@@ -29,6 +29,9 @@ interface ContactDao {
     @Query("UPDATE contacts SET ttlMillis = :ttlMillis WHERE id = :id")
     suspend fun setTtl(id: Long, ttlMillis: Long?)
 
+    @Query("UPDATE contacts SET note = :note WHERE id = :id")
+    suspend fun setNote(id: Long, note: String)
+
     @Query("DELETE FROM contacts WHERE id = :id")
     suspend fun deleteById(id: Long)
 }

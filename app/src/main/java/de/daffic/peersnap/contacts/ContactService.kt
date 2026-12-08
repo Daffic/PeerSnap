@@ -73,6 +73,15 @@ class ContactService(
         return true
     }
 
+    /** Lokale Notiz (getrimmt, höchstens [MAX_NOTE_LENGTH] Zeichen, leer erlaubt). */
+    suspend fun setNote(contactId: Long, note: String): Boolean {
+        val text = note.trim()
+        require(text.length <= MAX_NOTE_LENGTH) { "Notiz darf höchstens $MAX_NOTE_LENGTH Zeichen haben" }
+        if (db.contactDao().getById(contactId) == null) return false
+        db.contactDao().setNote(contactId, text)
+        return true
+    }
+
     private fun validAlias(alias: String): String {
         val name = alias.trim()
         require(name.isNotEmpty()) { "Alias darf nicht leer sein" }
@@ -83,5 +92,6 @@ class ContactService(
     companion object {
         private const val TAG = "ContactService"
         const val MAX_ALIAS_LENGTH = 40
+        const val MAX_NOTE_LENGTH = 200
     }
 }
