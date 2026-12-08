@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -66,6 +65,7 @@ import de.daffic.peersnap.chats.BubbleModel
 import de.daffic.peersnap.chats.MediaAction
 import de.daffic.peersnap.data.MessageType
 import de.daffic.peersnap.ui.glass.GlassHost
+import de.daffic.peersnap.ui.pairing.AppDialog
 import de.daffic.peersnap.ui.glass.glass
 import de.daffic.peersnap.ui.theme.Cyan
 import de.daffic.peersnap.ui.theme.Violet
@@ -211,13 +211,17 @@ private fun TopBar(alias: String, key: String, onBack: () -> Unit, onDelete: () 
         }
     }
     if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text("Kontakt löschen?") },
-            text = { Text("$alias und alle Nachrichten und Medien dieses Chats werden unwiderruflich gelöscht.") },
-            confirmButton = { TextButton(onClick = { confirm = false; onDelete() }, modifier = Modifier.testTag("delete-confirm")) { Text("Löschen") } },
-            dismissButton = { TextButton(onClick = { confirm = false }, modifier = Modifier.testTag("delete-cancel")) { Text("Abbrechen") } },
-        )
+        AppDialog(
+            title = "Kontakt löschen?",
+            onDismiss = { confirm = false },
+            confirmLabel = "Löschen",
+            onConfirm = { confirm = false; onDelete() },
+            confirmTag = "delete-confirm",
+            dismissTag = "delete-cancel",
+            destructive = true,
+        ) {
+            Text("$alias und alle Nachrichten und Medien dieses Chats werden unwiderruflich gelöscht.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

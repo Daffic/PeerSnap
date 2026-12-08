@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -202,7 +204,12 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
 
         if (pairing) {
             var stage by rememberSaveable { mutableStateOf(PairStage.CHOOSE) }
-            ModalBottomSheet(onDismissRequest = { pairing = false; stage = PairStage.CHOOSE }, containerColor = MaterialTheme.colorScheme.surface) {
+            // Eigenes Fenster: FLAG_SECURE der Activity gilt dort nicht, deshalb hier ebenfalls sperren.
+            ModalBottomSheet(
+                onDismissRequest = { pairing = false; stage = PairStage.CHOOSE },
+                containerColor = MaterialTheme.colorScheme.surface,
+                properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
+            ) {
                 when (stage) {
                     PairStage.CHOOSE -> PairingChoice(NfcAvailability.of(context) != NfcAvailability.UNSUPPORTED, onNfc = { stage = PairStage.NFC }, onQr = { stage = PairStage.QR })
                     PairStage.NFC -> Column(Modifier.padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {

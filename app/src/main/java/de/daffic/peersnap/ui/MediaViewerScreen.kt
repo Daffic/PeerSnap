@@ -15,6 +15,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import de.daffic.peersnap.ui.viewer.VideoControls
+import de.daffic.peersnap.ui.viewer.ViewerTexts
+import de.daffic.peersnap.ui.viewer.ViewerChrome
+import androidx.media3.common.Player
+import androidx.media3.common.C
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,14 +75,8 @@ fun MediaViewerScreen(media: ViewableMedia, store: EncryptedMediaStore, clock: (
             MessageType.VIDEO -> VideoContent(media, store)
             MessageType.TEXT -> Unit
         }
-        Column(Modifier.align(Alignment.TopStart).padding(16.dp)) {
-            TextButton(onClick = onClose) { Text("Schließen", color = Color.White) }
-            val left = ((media.expiresAt - now) / 1000).coerceAtLeast(0)
-            Text(
-                "Noch ${formatRemaining(left)} · " + if (media.viewsLeft > 0) "1 Replay übrig" else "letzte Ansicht",
-                color = Color.White,
-            )
-        }
+        val left = ((media.expiresAt - now) / 1000).coerceAtLeast(0)
+        ViewerChrome(ViewerTexts.info(left, media.viewsLeft), onClose, Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -81,7 +90,7 @@ private fun ImageContent(media: ViewableMedia, store: EncryptedMediaStore) {
 }
 
 @Composable
-private fun VideoContent(media: ViewableMedia, store: EncryptedMediaStore) {
+private fun BoxScope.VideoContent(media: ViewableMedia, store: EncryptedMediaStore) {
     val context = LocalContext.current
     val player = remember(media) {
         ExoPlayer.Builder(context).build().apply {
@@ -91,7 +100,49 @@ private fun VideoContent(media: ViewableMedia, store: EncryptedMediaStore) {
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
-    AndroidView({ PlayerView(it).apply { this.player = player } }, Modifier.fillMaxSize())
+
+    var playing by remember(player) { mutableStateOf(player.isPlaying) }
+    var ended by remember(player) { mutableStateOf(false) }
+    var position by remember(player) { mutableLongStateOf(0L) }
+    var duration by remember(player) { mutableLongStateOf(0L) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onPlaybackStateChanged(state: Int) {
+                ended = state == Player.STATE_ENDED
+                if (player.duration != C.TIME_UNSET) duration = player.duration
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    LaunchedEffect(player) {
+        while (true) {
+            position = player.currentPosition
+            if (player.duration != C.TIME_UNSET) duration = player.duration
+            delay(200)
+        }
+    }
+
+    AndroidView(
+        { PlayerView(it).apply { useController = false; this.player = player; setShutterBackgroundColor(android.graphics.Color.TRANSPARENT) } },
+        Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { controlsVisible = !controlsVisible },
+    )
+    AnimatedVisibility(controlsVisible, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+        VideoControls(
+            playing = playing, ended = ended, positionMs = position, durationMs = duration,
+            onToggle = {
+                when {
+                    ended -> { player.seekTo(0); player.play() }
+                    player.isPlaying -> player.pause()
+                    else -> player.play()
+                }
+            },
+            onSeek = { f -> if (duration > 0) { player.seekTo((f * duration).toLong()); position = (f * duration).toLong() } },
+            modifier = Modifier.navigationBarsPadding(),
+        )
+    }
 }
 
 /** Sperrt Screenshots und Bildschirmaufnahmen, solange der Composable im Baum ist. */
