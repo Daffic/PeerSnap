@@ -95,6 +95,10 @@ fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
         Text(ownKey, style = MaterialTheme.typography.bodySmall)
         TextButton(onClick = { copy(context, ownKey) }) { Text("Key kopieren") }
         HorizontalDivider()
+        PairingSection(ownKey, contacts) { key, alias ->
+            runCatching { contactService.add(key, alias, verified = true) }.exceptionOrNull()?.let(::describe)
+        }
+        HorizontalDivider()
 
         AddContact(onAdd = { key, alias ->
             scope.launch { error = runCatching { contactService.add(key, alias) }.exceptionOrNull()?.let(::describe) }
