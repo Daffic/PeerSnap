@@ -1,0 +1,26 @@
+package de.daffic.peersnap.settings
+
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class AppSettingsTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val prefsName = "settings-test"
+
+    @Before fun clear() { context.getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit().clear().commit() }
+
+    @Test fun senderInNotifications_isOffByDefault() {
+        assertFalse(AppSettings(context, prefsName).showSenderInNotifications)
+    }
+
+    @Test fun senderInNotifications_isPersisted() {
+        AppSettings(context, prefsName).showSenderInNotifications = true
+        assertTrue(AppSettings(context, prefsName).showSenderInNotifications)
+        AppSettings(context, prefsName).showSenderInNotifications = false
+        assertFalse(AppSettings(context, prefsName).showSenderInNotifications)
+    }
+}

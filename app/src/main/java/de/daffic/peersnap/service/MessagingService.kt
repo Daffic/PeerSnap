@@ -13,6 +13,7 @@ import de.daffic.peersnap.PeerSnapApp
 import de.daffic.peersnap.messaging.FlushLoop
 import de.daffic.peersnap.network.NetworkMonitor
 import de.daffic.peersnap.network.NetworkStatus
+import de.daffic.peersnap.notification.NotificationContent
 import de.daffic.peersnap.session.SessionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,7 +87,7 @@ class MessagingService : Service() {
     companion object {
         private const val TAG = "MessagingService"
         private const val CHANNEL_ID = "service"
-        private const val NOTIFICATION_ID = 1
+        private const val NOTIFICATION_ID = NotificationContent.SERVICE_NOTIFICATION_ID
         private const val FLUSH_INTERVAL_MS = 30_000L
 
         fun start(context: Context) {

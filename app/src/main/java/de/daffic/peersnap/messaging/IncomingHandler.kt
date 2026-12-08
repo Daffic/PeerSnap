@@ -3,6 +3,7 @@ package de.daffic.peersnap.messaging
 import android.database.sqlite.SQLiteConstraintException
 import android.util.Log
 import de.daffic.peersnap.data.AppDatabase
+import de.daffic.peersnap.data.Contact
 import de.daffic.peersnap.data.Direction
 import de.daffic.peersnap.data.Message
 import de.daffic.peersnap.data.MessagePolicy
@@ -22,6 +23,8 @@ import uniffi.peersnap_core.decodeEnvelope
  */
 class IncomingHandler(
     private val db: AppDatabase,
+    /** Wird einmal pro neu gespeichertem Text aufgerufen (nicht bei Duplikaten, Receipts oder Fehlern). */
+    private val onNewText: (Contact) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) : MessageListener {
 
@@ -35,7 +38,7 @@ class IncomingHandler(
             false
         } else {
             when (val body = envelope.body) {
-                is EnvelopeBody.Text -> storeText(contact.id, envelope.messageId, body)
+                is EnvelopeBody.Text -> if (storeText(contact.id, envelope.messageId, body)) notifyNewText(contact)
                 is EnvelopeBody.Receipt -> applyReceipt(contact.id, body)
             }
             true
@@ -50,10 +53,20 @@ class IncomingHandler(
         false
     }
 
-    private suspend fun storeText(contactId: Long, id: ByteArray, body: EnvelopeBody.Text) {
+    /** Eine fehlerhafte Benachrichtigung darf die bereits gespeicherte Nachricht nicht ablehnen. */
+    private fun notifyNewText(contact: Contact) {
+        try {
+            onNewText(contact)
+        } catch (e: Exception) {
+            Log.w(TAG, "Benachrichtigung fehlgeschlagen: ${e.message}")
+        }
+    }
+
+    /** @return true, wenn die Nachricht neu gespeichert wurde (false bei Duplikat). */
+    private suspend fun storeText(contactId: Long, id: ByteArray, body: EnvelopeBody.Text): Boolean {
         val hex = MessageId.toHex(id)
         val dao = db.messageDao()
-        if (dao.getByMessageId(contactId, Direction.INCOMING, hex) != null) return
+        if (dao.getByMessageId(contactId, Direction.INCOMING, hex) != null) return false
         val message = Message(
             contactId = contactId,
             direction = Direction.INCOMING,
@@ -64,11 +77,13 @@ class IncomingHandler(
             ttlMillis = body.ttlMillis.toLong(),
             messageId = hex,
         )
-        try {
+        return try {
             dao.insert(message)
+            true
         } catch (e: SQLiteConstraintException) {
             // Gleichzeitige Zustellung derselben Nachricht: die andere war schneller, das ist in Ordnung.
             if (dao.getByMessageId(contactId, Direction.INCOMING, hex) == null) throw e
+            false
         }
     }
 

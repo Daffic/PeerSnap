@@ -152,4 +152,46 @@ class IncomingHandlerTest {
         assertTrue(handler.handle(bob, receipt(id)))
         assertNull(db.messageDao().getById(rowId)!!.openedAt)
     }
+
+    // --- Callback für neue Texte ---
+
+    private fun handlerWithCallback(seen: MutableList<String>) =
+        IncomingHandler(db, onNewText = { seen += it.alias }, clock = { now })
+
+    @Test fun onNewText_isCalledOncePerNewText() = runBlocking {
+        val seen = mutableListOf<String>()
+        val h = handlerWithCallback(seen)
+        val id = MessageId.random()
+        assertTrue(h.handle(alice, text(id)))
+        assertEquals(listOf("Alice"), seen)
+        assertTrue(h.handle(alice, text(id))) // Duplikat
+        assertEquals(listOf("Alice"), seen)
+        assertTrue(h.handle(bob, text(MessageId.random())))
+        assertEquals(listOf("Alice", "Bob"), seen)
+    }
+
+    @Test fun onNewText_isNotCalledForReceiptsUnknownPeersOrGarbage() = runBlocking {
+        val seen = mutableListOf<String>()
+        val h = handlerWithCallback(seen)
+        val id = MessageId.random()
+        insertOutgoing(aliceId, id)
+        assertTrue(h.handle(alice, receipt(id)))
+        assertFalse(h.handle("c".repeat(64), text(MessageId.random())))
+        assertFalse(h.handle(alice, byteArrayOf(1, 2, 3)))
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test fun onNewText_notCalled_whenStoringFails() = runBlocking {
+        val seen = mutableListOf<String>()
+        val h = handlerWithCallback(seen)
+        db.close()
+        assertFalse(h.handle(alice, text(MessageId.random())))
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test fun throwingCallback_doesNotLoseTheMessage() = runBlocking {
+        val h = IncomingHandler(db, onNewText = { error("notification kaputt") }, clock = { now })
+        assertTrue(h.handle(alice, text(MessageId.random())))
+        assertEquals(1, chat(aliceId).size)
+    }
 }

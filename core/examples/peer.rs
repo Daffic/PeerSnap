@@ -45,7 +45,13 @@ async fn main() {
     if let Some(text) = args.get(2).filter(|t| !t.is_empty()) {
         tokio::time::sleep(Duration::from_secs(3)).await;
         let env = Envelope {
-            message_id: (0..16).map(|i| i as u8 ^ byte).collect(),
+            // Pro Lauf eine neue ID, sonst entdoppelt der Empfänger wiederholte Testnachrichten.
+            message_id: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+                .to_le_bytes()
+                .to_vec(),
             body: EnvelopeBody::Text { text: text.clone(), ttl_millis: 86_400_000 },
         };
         let started = std::time::Instant::now();

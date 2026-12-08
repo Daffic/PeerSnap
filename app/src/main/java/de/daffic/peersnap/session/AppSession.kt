@@ -3,6 +3,7 @@ package de.daffic.peersnap.session
 import android.util.Log
 import de.daffic.peersnap.AppContainer
 import de.daffic.peersnap.data.AppDatabase
+import de.daffic.peersnap.data.Contact
 import de.daffic.peersnap.expiry.ExpiryCleaner
 import de.daffic.peersnap.expiry.FileShredder
 import de.daffic.peersnap.expiry.OverwriteFileShredder
@@ -37,6 +38,7 @@ class AppSession(
     private val clock: () -> Long = System::currentTimeMillis,
     private val shredder: FileShredder = OverwriteFileShredder(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val onNewMessage: (Contact) -> Unit = {},
     private val startNode: suspend (identitySecret: ByteArray, listener: MessageListener) -> Node =
         { secret, listener -> uniffi.peersnap_core.startNode(secret, listener, NetworkMode.DEFAULT) },
 ) {
@@ -102,7 +104,7 @@ class AppSession(
         try {
             val cleaner = ExpiryCleaner(db.messageDao(), shredder)
             cleaner.run(clock())
-            val started = startNode(secrets.identitySecret, IncomingHandler(db, clock))
+            val started = startNode(secrets.identitySecret, IncomingHandler(db, onNewText = onNewMessage, clock = clock))
             node = started
             for (contact in db.contactDao().getAll()) {
                 // Ein beschädigter Kontakt darf nicht den ganzen Start verhindern.
