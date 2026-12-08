@@ -33,6 +33,13 @@ P2P-Messenger (Android), 1:1, Snapchat-ähnliche Logik. Kein zentraler Chat-Serv
 9. Tests & Härtung: NAT (WLAN/Mobilfunk), Offline/Retry, Ablauflogik, Akku
 10. Abschluss: App-Sperre, Signing, Release
 
+## Hintergrundbetrieb (Paket 5)
+
+- Foreground Service mit Typ `remoteMessaging` (Android 14+; im Gegensatz zu `dataSync` ohne Laufzeitlimit), dauerhafte Notification.
+- Permissions: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_REMOTE_MESSAGING`, `POST_NOTIFICATIONS` (Laufzeit-Abfrage ab Android 13).
+- Akku-Ausnahme: `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` + Nutzer-Dialog. Play-Store-Richtlinie vorab prüfen; Hersteller-Sonderfälle (Samsung, Xiaomi …) manuell testen.
+- Nach Neustart kein Empfang bis zum Entsperren (Modell A), daher kein BOOT_COMPLETED-Start nötig.
+
 ## Bekannte Grenzen
 
 - FLAG_SECURE verhindert kein Abfotografieren des Bildschirms.
