@@ -8,7 +8,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 
-class MediaCompressionException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class MediaCompressionException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
  * Skaliert Bilder auf höchstens [maxSide] Pixel (lange Seite), berücksichtigt die EXIF-Drehung und kodiert als
