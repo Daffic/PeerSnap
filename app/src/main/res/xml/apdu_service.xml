@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/pairing_service_description"
+    android:requireDeviceUnlock="true">
+    <!-- AID = F0 + "PEERSNAP", siehe PairingApdu.AID -->
+    <aid-group android:category="other" android:description="@string/pairing_service_description">
+        <aid-filter android:name="F050454552534E4150" />
+    </aid-group>
+</host-apdu-service>
