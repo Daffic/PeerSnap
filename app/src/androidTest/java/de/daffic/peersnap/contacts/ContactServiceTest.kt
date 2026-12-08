@@ -4,6 +4,7 @@ import de.daffic.peersnap.data.AppDatabase
 import de.daffic.peersnap.data.DbTestUtil
 import de.daffic.peersnap.data.Direction
 import de.daffic.peersnap.data.MessageStatus
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -111,5 +112,73 @@ class ContactServiceTest {
         assertThrows(IllegalArgumentException::class.java) { runBlocking { service.rename(id, " ") } }
         assertEquals("Robert", db.contactDao().getById(id)!!.alias)
         assertFalse(service.rename(999, "X"))
+    }
+
+    // --- Mediendateien beim Löschen ---
+
+    private val shredded = mutableListOf<String>()
+    private var shredFails = false
+    private fun serviceWithShredder() = ContactService(db, node, clock = { 1234L }, shredder = object : de.daffic.peersnap.expiry.FileShredder {
+        override fun shred(path: String): Boolean {
+            if (shredFails) throw java.io.IOException("nicht löschbar")
+            shredded += path
+            return true
+        }
+    })
+
+    private suspend fun mediaMessage(contact: Long, path: String, type: de.daffic.peersnap.data.MessageType, dir: Direction, id: String) =
+        db.messageDao().insert(
+            DbTestUtil.message(contact, dir, if (dir == Direction.INCOMING) MessageStatus.RECEIVED else MessageStatus.PENDING, type = type)
+                .copy(content = path, fileKey = "k", messageId = id),
+        )
+
+    @Test fun remove_shredsMediaFilesOfBothDirections_butNotTextOrOthers(): Unit = runBlocking {
+        val svc = serviceWithShredder()
+        val bob = svc.add(keyBob, "Bob")
+        val carl = svc.add(keyCarl, "Carl")
+        mediaMessage(bob, "/m/in.enc", de.daffic.peersnap.data.MessageType.IMAGE, Direction.INCOMING, "a")
+        mediaMessage(bob, "/m/out.enc", de.daffic.peersnap.data.MessageType.VIDEO, Direction.OUTGOING, "b")
+        db.messageDao().insert(DbTestUtil.message(bob).copy(messageId = "t")) // Text
+        mediaMessage(carl, "/m/carl.enc", de.daffic.peersnap.data.MessageType.IMAGE, Direction.INCOMING, "c")
+
+        assertTrue(svc.remove(bob))
+        assertEquals(setOf("/m/in.enc", "/m/out.enc"), shredded.toSet())
+        assertEquals(1, db.messageDao().observeChat(carl).first().size)
+    }
+
+    @Test fun remove_ignoresMediaThatAlreadyLostItsFile(): Unit = runBlocking {
+        val svc = serviceWithShredder()
+        val bob = svc.add(keyBob, "Bob")
+        mediaMessage(bob, "", de.daffic.peersnap.data.MessageType.IMAGE, Direction.OUTGOING, "a") // zugestellt, Datei weg
+        assertTrue(svc.remove(bob))
+        assertTrue(shredded.isEmpty())
+    }
+
+    @Test fun remove_stillDeletesContact_whenAFileCannotBeShredded(): Unit = runBlocking {
+        val svc = serviceWithShredder()
+        val bob = svc.add(keyBob, "Bob")
+        mediaMessage(bob, "/m/x.enc", de.daffic.peersnap.data.MessageType.IMAGE, Direction.INCOMING, "a")
+        shredFails = true
+        assertTrue(svc.remove(bob))
+        assertNull(db.contactDao().getById(bob))
+        assertTrue(db.messageDao().getMediaFiles(bob).isEmpty()) // Zeilen samt Schlüssel sind weg
+        assertFalse(keyBob in node.contacts())
+    }
+
+    @Test fun remove_deletesRealFiles(): Unit = runBlocking {
+        val svc = ContactService(db, node, clock = { 1234L })
+        val bob = svc.add(keyBob, "Bob")
+        val file = java.io.File(DbTestUtil.context.cacheDir, "cs-${System.nanoTime()}.enc").apply { writeBytes(ByteArray(100) { 1 }) }
+        mediaMessage(bob, file.path, de.daffic.peersnap.data.MessageType.IMAGE, Direction.INCOMING, "a")
+        assertTrue(svc.remove(bob))
+        assertFalse(file.exists())
+    }
+
+    @Test fun remove_unknownContact_touchesNoFiles(): Unit = runBlocking {
+        val svc = serviceWithShredder()
+        val bob = svc.add(keyBob, "Bob")
+        mediaMessage(bob, "/m/x.enc", de.daffic.peersnap.data.MessageType.IMAGE, Direction.INCOMING, "a")
+        assertFalse(svc.remove(999))
+        assertTrue(shredded.isEmpty())
     }
 }

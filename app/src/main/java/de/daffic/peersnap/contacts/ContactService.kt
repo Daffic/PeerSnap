@@ -1,8 +1,12 @@
 package de.daffic.peersnap.contacts
 
 import android.database.sqlite.SQLiteConstraintException
+import android.util.Log
 import de.daffic.peersnap.data.AppDatabase
 import de.daffic.peersnap.data.Contact
+import de.daffic.peersnap.expiry.FileShredder
+import de.daffic.peersnap.expiry.OverwriteFileShredder
+import java.io.IOException
 import uniffi.peersnap_core.Node
 
 class DuplicateContactException(val publicKey: String) : Exception("Kontakt existiert bereits")
@@ -12,6 +16,7 @@ class ContactService(
     private val db: AppDatabase,
     private val node: Node,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val shredder: FileShredder = OverwriteFileShredder(),
 ) {
     /**
      * @throws uniffi.peersnap_core.CoreException.InvalidPublicKey bei ungültigem Key
@@ -40,7 +45,15 @@ class ContactService(
     suspend fun remove(contactId: Long): Boolean {
         val contact = db.contactDao().getById(contactId) ?: return false
         node.removeContact(contact.publicKey)
-        // TODO(Paket 6): Mediendateien der gelöschten Nachrichten vernichten (Cascade löscht nur die Zeilen).
+        // Der Cascade löscht nur die Zeilen: die Mediendateien (eingehend wie ausgehend) müssen wir selbst vernichten.
+        for (message in db.messageDao().getMediaFiles(contactId)) {
+            try {
+                shredder.shred(message.content)
+            } catch (e: IOException) {
+                // Mit der Zeile verschwindet der Schlüssel, die Datei ist dann ohnehin nicht mehr lesbar.
+                Log.w(TAG, "Mediendatei konnte nicht vernichtet werden: ${e.message}")
+            }
+        }
         db.contactDao().deleteById(contactId)
         return true
     }
@@ -60,6 +73,7 @@ class ContactService(
     }
 
     companion object {
+        private const val TAG = "ContactService"
         const val MAX_ALIAS_LENGTH = 40
     }
 }

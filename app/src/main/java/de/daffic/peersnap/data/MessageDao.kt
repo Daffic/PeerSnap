@@ -71,4 +71,8 @@ interface MessageDao {
     /** Entfernt Dateipfad und -schlüssel (die Datei ist dann nicht mehr entschlüsselbar). */
     @Query("UPDATE messages SET content = '', fileKey = NULL WHERE id = :id")
     suspend fun clearMediaFile(id: Long)
+
+    /** Nachrichten eines Kontakts, die noch eine Mediendatei besitzen (Medien ohne Datei haben `content` = ''). */
+    @Query("SELECT * FROM messages WHERE contactId = :contactId AND type != 'TEXT' AND content != ''")
+    suspend fun getMediaFiles(contactId: Long): List<Message>
 }
