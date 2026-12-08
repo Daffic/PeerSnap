@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Dunkles Fenster-Hintergrundbild, damit beim Start und bei Übergängen nie Weiß aufblitzt. -->
+    <style name="Theme.PeerSnap" parent="android:Theme.Material.NoActionBar" />
+</resources>

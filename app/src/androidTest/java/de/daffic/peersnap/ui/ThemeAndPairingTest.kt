@@ -9,7 +9,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import de.daffic.peersnap.ui.theme.PeerSnapTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -56,6 +56,6 @@ class ThemeAndPairingTest {
                 }
             }
         }
-        rule.onNodeWithText("NFC-Kopplung", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("nfc-panel", useUnmergedTree = true).assertIsDisplayed()
     }
 }

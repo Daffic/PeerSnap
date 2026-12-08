@@ -18,8 +18,10 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,10 +63,11 @@ import de.daffic.peersnap.ui.CaptureScreen
 import de.daffic.peersnap.ui.MediaViewerScreen
 import de.daffic.peersnap.ui.PairingSection
 import de.daffic.peersnap.ui.chats.ChatListScreen
-import de.daffic.peersnap.ui.chats.ChatScreen
+import de.daffic.peersnap.ui.chats.ChatBody
+import de.daffic.peersnap.ui.chats.ChatOverlay
 import de.daffic.peersnap.ui.copyToClipboard
 import de.daffic.peersnap.ui.describe
-import de.daffic.peersnap.ui.glass.GlassHost
+import de.daffic.peersnap.ui.glass.GlassRoutes
 import de.daffic.peersnap.ui.glass.glass
 import de.daffic.peersnap.ui.pairing.PairingChoice
 import de.daffic.peersnap.ui.settings.SettingsScreen
@@ -137,30 +141,22 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
     LaunchedEffect(openChatId, unopenedText) { openChatId?.let { if (unopenedText > 0) messenger.markChatOpened(it) } }
 
     Box(modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = openContact?.id,
-            transitionSpec = {
-                if (targetState != null) {
-                    (slideInHorizontally(spring(stiffness = 400f)) { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
+        // Ein fester Glas-Hintergrund für alle Screens: nur Inhalt und Leisten gleiten ineinander.
+        GlassRoutes(
+            target = openContact?.id,
+            modifier = Modifier.imePadding(),
+            body = { chatId ->
+                val contact = contacts.firstOrNull { it.id == chatId }
+                if (contact == null) {
+                    AnimatedContent(tab, transitionSpec = { fadeIn(spring(stiffness = 300f)) + scaleIn(initialScale = 0.96f) togetherWith fadeOut() + scaleOut(targetScale = 0.96f) }, label = "tab") { current ->
+                        when (current) {
+                            Tab.CHATS -> ChatListScreen(summaries, now, onOpen = { openChatId = it }, onPair = { pairing = true })
+                            Tab.SETTINGS -> SettingsScreen(state.node.publicKey(), onCopyKey = { copyToClipboard(context, "PeerSnap-Key", state.node.publicKey()) })
+                        }
+                    }
                 } else {
-                    (slideInHorizontally(spring(stiffness = 400f)) { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
-                }
-            },
-            label = "route",
-        ) { chatId ->
-            val contact = contacts.firstOrNull { it.id == chatId }
-            if (contact != null) {
-                val bubbles = remember(messages, now, contact.id) { ChatBubbles.build(messages.filter { it.contactId == contact.id }, now) }
-                ChatScreen(
-                    alias = contact.alias,
-                    contactKey = contact.publicKey,
-                    bubbles = bubbles,
-                    busy = busy,
-                    onBack = { openChatId = null },
-                    onSend = { text -> scope.launch { error = runCatching { messenger.sendText(contact.id, text) }.exceptionOrNull()?.let(::describe) } },
-                    onCamera = { capturing = true },
-                    onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-                    onMedia = { id ->
+                    val bubbles = remember(messages, now, contact.id) { ChatBubbles.build(messages.filter { it.contactId == contact.id }, now) }
+                    ChatBody(bubbles) { id ->
                         scope.launch {
                             val opened = viewer.open(id)
                             if (opened == null) {
@@ -170,23 +166,27 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                                 messenger.flush(onlyContact = contact.id) // sendet die Öffnungsbestätigung
                             }
                         }
-                    },
-                    onDeleteContact = { scope.launch { contactService.remove(contact.id); openChatId = null } },
-                )
-            } else {
-                GlassHost(
-                    overlay = { TabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter)) },
-                    body = {
-                        AnimatedContent(tab, transitionSpec = { fadeIn(spring(stiffness = 300f)) + scaleIn(initialScale = 0.96f) togetherWith fadeOut() + scaleOut(targetScale = 0.96f) }, label = "tab") { current ->
-                            when (current) {
-                                Tab.CHATS -> ChatListScreen(summaries, now, onOpen = { openChatId = it }, onPair = { pairing = true })
-                                Tab.SETTINGS -> SettingsScreen(state.node.publicKey(), onCopyKey = { copyToClipboard(context, "PeerSnap-Key", state.node.publicKey()) })
-                            }
-                        }
-                    },
-                )
-            }
-        }
+                    }
+                }
+            },
+            overlay = { chatId ->
+                val contact = contacts.firstOrNull { it.id == chatId }
+                if (contact == null) {
+                    TabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
+                } else {
+                    ChatOverlay(
+                        alias = contact.alias,
+                        contactKey = contact.publicKey,
+                        busy = busy,
+                        onBack = { openChatId = null },
+                        onSend = { text -> scope.launch { error = runCatching { messenger.sendText(contact.id, text) }.exceptionOrNull()?.let(::describe) } },
+                        onCamera = { capturing = true },
+                        onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                        onDeleteContact = { scope.launch { contactService.remove(contact.id); openChatId = null } },
+                    )
+                }
+            },
+        )
 
         // Hinweise oben: Netzwerkstatus und Fehler
         Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp, start = 16.dp, end = 16.dp)) {
@@ -203,7 +203,8 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
             ModalBottomSheet(onDismissRequest = { pairing = false; stage = PairStage.CHOOSE }, containerColor = MaterialTheme.colorScheme.surface) {
                 when (stage) {
                     PairStage.CHOOSE -> PairingChoice(NfcAvailability.of(context) != NfcAvailability.UNSUPPORTED, onNfc = { stage = PairStage.NFC }, onQr = { stage = PairStage.QR })
-                    PairStage.NFC -> Box(Modifier.padding(20.dp)) {
+                    PairStage.NFC -> Column(Modifier.padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        TextButton(onClick = { stage = PairStage.CHOOSE }, modifier = Modifier.align(Alignment.Start)) { Text("‹ Zurück") }
                         PairingSection(state.node.publicKey(), contacts) { key, alias -> runCatching { contactService.add(key, alias, verified = true) }.exceptionOrNull()?.let(::describe) }
                     }
                     PairStage.QR -> Box(Modifier.padding(20.dp)) { Text("QR-Code folgt im nächsten Schritt.") }

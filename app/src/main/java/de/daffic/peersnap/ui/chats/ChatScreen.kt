@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -86,35 +87,51 @@ fun ChatScreen(
     onDeleteContact: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    GlassHost(
+        modifier = modifier.imePadding(),
+        body = { ChatBody(bubbles, onMedia) },
+        overlay = { ChatOverlay(alias, contactKey, busy, onBack, onSend, onCamera, onPick, onDeleteContact) },
+    )
+}
+
+/** Nachrichtenliste (liegt unter dem Glas der Leisten). */
+@Composable
+fun BoxScope.ChatBody(bubbles: List<BubbleModel>, onMedia: (Long) -> Unit) {
     val listState = rememberLazyListState()
     // Neueste Nachricht unten halten (reverseLayout): bei neuen Blasen nach unten gleiten.
     LaunchedEffect(bubbles.lastOrNull()?.id) { if (bubbles.isNotEmpty()) listState.animateScrollToItem(0) }
+    LazyColumn(
+        Modifier.fillMaxSize().testTag("messages"),
+        state = listState,
+        reverseLayout = true,
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 120.dp, bottom = 130.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(bubbles.asReversed(), key = { it.id }) { b -> Bubble(b, onMedia, Modifier.animateItem()) }
+    }
+    if (bubbles.isEmpty()) {
+        Text(
+            "Noch keine Nachrichten. Sag Hallo!",
+            modifier = Modifier.align(Alignment.Center).testTag("chat-empty"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
 
-    GlassHost(
-        modifier = modifier.imePadding(),
-        body = {
-            LazyColumn(
-                Modifier.fillMaxSize().testTag("messages"),
-                state = listState,
-                reverseLayout = true,
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 120.dp, bottom = 130.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(bubbles.asReversed(), key = { it.id }) { b -> Bubble(b, onMedia, Modifier.animateItem()) }
-            }
-            if (bubbles.isEmpty()) {
-                Text(
-                    "Noch keine Nachrichten. Sag Hallo!",
-                    modifier = Modifier.align(Alignment.Center).testTag("chat-empty"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        overlay = {
-            TopBar(alias, contactKey, onBack, onDeleteContact, Modifier.align(Alignment.TopCenter))
-            InputBar(busy, onSend, onCamera, onPick, Modifier.align(Alignment.BottomCenter))
-        },
-    )
+/** Obere Leiste und Eingabeleiste aus Glas. */
+@Composable
+fun BoxScope.ChatOverlay(
+    alias: String,
+    contactKey: String,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onSend: (String) -> Unit,
+    onCamera: () -> Unit,
+    onPick: () -> Unit,
+    onDeleteContact: () -> Unit,
+) {
+    TopBar(alias, contactKey, onBack, onDeleteContact, Modifier.align(Alignment.TopCenter))
+    InputBar(busy, onSend, onCamera, onPick, Modifier.align(Alignment.BottomCenter))
 }
 
 @Composable

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import de.daffic.peersnap.data.Contact
 import de.daffic.peersnap.pairing.NfcAvailability
 import de.daffic.peersnap.pairing.PairingCoordinator
+import de.daffic.peersnap.ui.pairing.NfcPairingPanel
 
 /**
  * NFC-Kopplung: Handys aneinanderhalten, danach Alias vergeben und bestätigen.
@@ -62,20 +63,7 @@ fun PairingSection(
         }
     }
 
-    Column {
-        Text("NFC-Kopplung", style = MaterialTheme.typography.labelMedium)
-        when (availability) {
-            NfcAvailability.UNSUPPORTED -> Text("Dieses Gerät hat kein NFC. Key unten manuell einfügen.")
-            NfcAvailability.DISABLED -> Text("NFC ist ausgeschaltet. In den Systemeinstellungen aktivieren.")
-            NfcAvailability.READY -> Row {
-                Button(onClick = { message = null; active = !active }) {
-                    Text(if (active) "Abbrechen" else "Per NFC koppeln")
-                }
-            }
-        }
-        if (active) Text("Handys Rücken an Rücken halten …", modifier = Modifier.padding(top = 8.dp))
-        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    }
+    NfcPairingPanel(availability, active, onToggle = { message = null; active = !active }, message = message)
 
     val key = peerKey
     if (key != null) {
