@@ -41,7 +41,7 @@ private val Scrim = Color.Black.copy(alpha = 0.45f)
 @Composable
 private fun RoundTap(tag: String, description: String, enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
-        Modifier.size(44.dp).alpha(if (enabled) 1f else 0.4f).background(Scrim, CircleShape)
+        Modifier.size(48.dp).alpha(if (enabled) 1f else 0.4f).background(Scrim, CircleShape)
             .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .testTag(tag).semantics { contentDescription = description },

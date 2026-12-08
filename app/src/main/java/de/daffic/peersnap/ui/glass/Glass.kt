@@ -72,3 +72,6 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strength: Float = 0
     }
     return filled.border(1.dp, rim, shape)
 }
+
+/** Breiter als das lässt sich ein Chat nicht angenehm lesen; auf Tablets und im Querformat wird der Inhalt zentriert. */
+val ContentMaxWidth = 640.dp

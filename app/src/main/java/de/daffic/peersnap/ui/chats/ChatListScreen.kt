@@ -1,5 +1,9 @@
 package de.daffic.peersnap.ui.chats
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.widthIn
+import de.daffic.peersnap.ui.glass.ContentMaxWidth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
@@ -61,7 +65,7 @@ fun ChatListScreen(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.align(Alignment.TopCenter).widthIn(max = ContentMaxWidth).fillMaxSize().statusBarsPadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -112,6 +116,12 @@ private fun ChatRow(chat: ChatSummary, now: Long, zone: ZoneId, onOpen: (Long) -
             .fillMaxWidth()
             .clickable(interactionSource = source, indication = null) { onOpen(chat.contact.id) }
             .testTag("chat-${chat.contact.id}")
+            .semantics(mergeDescendants = true) {
+                contentDescription = ChatTexts.rowDescription(
+                    chat.contact.alias, ChatTexts.preview(chat.preview),
+                    chat.lastAt?.let { ChatTexts.time(ChatSummaries.bucket(it, now, zone)) }, chat.unread,
+                )
+            }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),

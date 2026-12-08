@@ -1,5 +1,9 @@
 package de.daffic.peersnap.ui.settings
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Box
+import de.daffic.peersnap.ui.glass.ContentMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,8 +28,9 @@ import de.daffic.peersnap.ui.glass.glass
 /** Einstellungs-Tab: eigener Key, Benachrichtigungen, Akku/Autostart. */
 @Composable
 fun SettingsScreen(ownKey: String, onCopyKey: () -> Unit, modifier: Modifier = Modifier, outbox: List<OutboxItem> = emptyList()) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
-        modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
+        Modifier.widthIn(max = ContentMaxWidth).fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -40,6 +45,7 @@ fun SettingsScreen(ownKey: String, onCopyKey: () -> Unit, modifier: Modifier = M
             Text("Benachrichtigungen & Betrieb", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SettingsSection()
         }
+    }
     }
 }
 

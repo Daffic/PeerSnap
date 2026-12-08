@@ -39,6 +39,22 @@ object ChatTexts {
         is TimeBucket.Older -> "%02d.%02d.%02d".format(b.date.dayOfMonth, b.date.monthValue, b.date.year % 100)
     }
 
+    /** Für Screenreader: ein Satz je Chatzeile, mit ausgeschriebener Zahl ungelesener Nachrichten. */
+    fun rowDescription(alias: String, preview: String, time: String?, unread: Int): String = listOfNotNull(
+        alias,
+        when (unread) {
+            0 -> null
+            1 -> "1 ungelesene Nachricht"
+            else -> "$unread ungelesene Nachrichten"
+        },
+        preview,
+        time,
+    ).joinToString(", ")
+
+    /** Für Screenreader: "Du: Hallo, Zugestellt" bzw. "<alias>: Foto". */
+    fun bubbleDescription(b: BubbleModel, alias: String): String =
+        (if (b.outgoing) "Du" else alias) + ": " + listOfNotNull(b.text ?: b.mediaLabel, b.status).joinToString(", ")
+
     private fun noun(t: MessageType) = when (t) {
         MessageType.TEXT -> "Nachricht"
         MessageType.IMAGE -> "Foto"

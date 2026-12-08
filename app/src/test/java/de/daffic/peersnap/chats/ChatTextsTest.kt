@@ -49,4 +49,30 @@ class ChatTextsTest {
         assertEquals("02.12.26", ChatTexts.time(TimeBucket.Older(LocalDate.of(2026, 12, 2))))
         assertEquals("01.01.25", ChatTexts.time(TimeBucket.Older(LocalDate.of(2025, 1, 1))))
     }
+
+    @Test fun rowDescription_withoutUnread() =
+        assertEquals("Bob, Neues Foto, 12:30", ChatTexts.rowDescription("Bob", "Neues Foto", "12:30", 0))
+
+    @Test fun rowDescription_unreadSingularAndPlural() {
+        assertEquals("Bob, 1 ungelesene Nachricht, Neue Nachricht, Gestern", ChatTexts.rowDescription("Bob", "Neue Nachricht", "Gestern", 1))
+        assertEquals("Bob, 3 ungelesene Nachrichten, Neue Nachricht, Gestern", ChatTexts.rowDescription("Bob", "Neue Nachricht", "Gestern", 3))
+    }
+
+    @Test fun rowDescription_withoutTime() =
+        assertEquals("Bob, Tippe zum Chatten", ChatTexts.rowDescription("Bob", "Tippe zum Chatten", null, 0))
+
+    private fun bubble(outgoing: Boolean, text: String? = null, label: String? = null, status: String? = null, type: de.daffic.peersnap.data.MessageType = de.daffic.peersnap.data.MessageType.TEXT) =
+        BubbleModel(1, outgoing, type, text, label, null, status)
+
+    @Test fun bubbleDescription_outgoingText() =
+        assertEquals("Du: Hallo, Zugestellt", ChatTexts.bubbleDescription(bubble(true, text = "Hallo", status = "Zugestellt"), "Bob"))
+
+    @Test fun bubbleDescription_incomingText_usesAlias() =
+        assertEquals("Bob: Hallo", ChatTexts.bubbleDescription(bubble(false, text = "Hallo"), "Bob"))
+
+    @Test fun bubbleDescription_media() {
+        val t = de.daffic.peersnap.data.MessageType.VIDEO
+        assertEquals("Bob: Video · aus Galerie", ChatTexts.bubbleDescription(bubble(false, label = "Video · aus Galerie", type = t), "Bob"))
+        assertEquals("Du: Foto, Wartet…", ChatTexts.bubbleDescription(bubble(true, label = "Foto", status = "Wartet…", type = de.daffic.peersnap.data.MessageType.IMAGE), "Bob"))
+    }
 }

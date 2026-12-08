@@ -168,7 +168,7 @@ fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                     }
                 } else {
                     val bubbles = remember(messages, now, contact.id) { ChatBubbles.build(messages.filter { it.contactId == contact.id }, now) }
-                    ChatBody(bubbles) { id ->
+                    ChatBody(bubbles, alias = contact.alias) { id ->
                         scope.launch {
                             val opened = viewer.open(id)
                             if (opened == null) {

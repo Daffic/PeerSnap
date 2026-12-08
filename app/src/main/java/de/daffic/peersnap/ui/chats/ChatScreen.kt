@@ -1,5 +1,9 @@
 package de.daffic.peersnap.ui.chats
 
+import de.daffic.peersnap.chats.ChatTexts
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import de.daffic.peersnap.ui.glass.ContentMaxWidth
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -96,25 +100,25 @@ fun ChatScreen(
 ) {
     GlassHost(
         modifier = modifier.imePadding(),
-        body = { ChatBody(bubbles, onMedia) },
+        body = { ChatBody(bubbles, alias, onMedia) },
         overlay = { ChatOverlay(alias, contactKey, busy, onBack, onSend, onCamera, onPick, onDeleteContact, ttlMillis, onSetTtl, note, verified, onSaveContact) },
     )
 }
 
 /** Nachrichtenliste (liegt unter dem Glas der Leisten). */
 @Composable
-fun BoxScope.ChatBody(bubbles: List<BubbleModel>, onMedia: (Long) -> Unit) {
+fun BoxScope.ChatBody(bubbles: List<BubbleModel>, alias: String = "Kontakt", onMedia: (Long) -> Unit) {
     val listState = rememberLazyListState()
     // Neueste Nachricht unten halten (reverseLayout): bei neuen Blasen nach unten gleiten.
     LaunchedEffect(bubbles.lastOrNull()?.id) { if (bubbles.isNotEmpty()) listState.animateScrollToItem(0) }
     LazyColumn(
-        Modifier.fillMaxSize().testTag("messages"),
+        Modifier.align(Alignment.TopCenter).widthIn(max = ContentMaxWidth).fillMaxSize().testTag("messages"),
         state = listState,
         reverseLayout = true,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 120.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        items(bubbles.asReversed(), key = { it.id }) { b -> Bubble(b, onMedia, Modifier.animateItem()) }
+        items(bubbles.asReversed(), key = { it.id }) { b -> Bubble(b, alias, onMedia, Modifier.animateItem()) }
     }
     if (bubbles.isEmpty()) {
         Text(
@@ -171,7 +175,7 @@ fun BoxScope.ChatOverlay(
 }
 
 @Composable
-private fun Bubble(b: BubbleModel, onMedia: (Long) -> Unit, modifier: Modifier) {
+private fun Bubble(b: BubbleModel, alias: String, onMedia: (Long) -> Unit, modifier: Modifier) {
     val out = b.outgoing
     val shape = RoundedCornerShape(
         topStart = 22.dp, topEnd = 22.dp,
@@ -187,6 +191,7 @@ private fun Bubble(b: BubbleModel, onMedia: (Long) -> Unit, modifier: Modifier) 
                 Modifier
                     .widthIn(max = maxBubble)
                     .testTag("bubble-${b.id}")
+                    .semantics(mergeDescendants = true) { contentDescription = ChatTexts.bubbleDescription(b, alias) }
                     .let { if (out) it.background(OutgoingBrush, shape) else it.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f), shape) }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -231,7 +236,7 @@ private fun MediaButton(id: Long, label: String, onMedia: (Long) -> Unit) {
 @Composable
 private fun TopBar(alias: String, key: String, onBack: () -> Unit, onMenu: () -> Unit, modifier: Modifier) {
     Row(
-        modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().glass(RoundedCornerShape(28.dp)).padding(horizontal = 6.dp, vertical = 6.dp),
+        modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = ContentMaxWidth).fillMaxWidth().glass(RoundedCornerShape(28.dp)).padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconTap(Modifier.testTag("back"), onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
@@ -245,7 +250,7 @@ private fun TopBar(alias: String, key: String, onBack: () -> Unit, onMenu: () ->
 private fun InputBar(busy: Boolean, onSend: (String) -> Unit, onCamera: () -> Unit, onPick: () -> Unit, modifier: Modifier) {
     var input by rememberSaveable { mutableStateOf("") }
     val canSend = input.isNotBlank()
-    Column(modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Column(modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = ContentMaxWidth)) {
         AnimatedVisibility(busy, enter = fadeIn(), exit = fadeOut()) {
             Text("Wird verarbeitet…", Modifier.padding(start = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -73,7 +73,7 @@ fun ViewerChrome(info: String, onClose: () -> Unit, modifier: Modifier = Modifie
         Box(
             Modifier
                 .align(Alignment.CenterStart)
-                .size(44.dp)
+                .size(48.dp)
                 .background(Scrim, CircleShape)
                 .border(Rim, CircleShape)
                 .clickable(role = Role.Button, onClick = onClose)
@@ -126,7 +126,7 @@ fun VideoControls(
     ) {
         Box(
             Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .background(Brush(Violet, Cyan), CircleShape)
                 .clickable(role = Role.Button, onClick = onToggle)
                 .testTag("play-toggle")
