@@ -18,6 +18,7 @@ tink = "1.24.0"
 biometric = "1.4.0"
 media3 = "1.11.1"
 camerax = "1.7.0"
+haze = "1.7.3"
 serialization = "1.8.1"
 
 [libraries]
@@ -63,6 +64,9 @@ camerax-camera2 = { group = "androidx.camera", name = "camera-camera2", version.
 camerax-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 camerax-video = { group = "androidx.camera", name = "camera-video", version.ref = "camerax" }
 camerax-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+
+haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
+androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 
