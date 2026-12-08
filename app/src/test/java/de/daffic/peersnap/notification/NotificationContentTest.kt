@@ -42,6 +42,13 @@ class NotificationContentTest {
         )
     }
 
+    @Test fun unlockPrompt_isGeneric_andHasOwnId() {
+        assertEquals(NotificationText("PeerSnap entsperren", "Tippen, um Nachrichten zu empfangen"), NotificationContent.unlockPrompt())
+        assertNotEquals(NotificationContent.SERVICE_NOTIFICATION_ID, NotificationContent.UNLOCK_NOTIFICATION_ID)
+        val ids = listOf(false, true).flatMap { s -> listOf(0L, 1L, 1000L).map { NotificationContent.notificationId(s, it) } }
+        assertFalse(NotificationContent.UNLOCK_NOTIFICATION_ID in ids)
+    }
+
     @Test fun ids_neverCollideWithServiceNotification() {
         val ids = listOf(false, true).flatMap { s -> listOf(0L, 1L, 2L, 1000L, Int.MAX_VALUE.toLong() * 2).map { NotificationContent.notificationId(s, it) } }
         assertFalse(NotificationContent.SERVICE_NOTIFICATION_ID in ids)

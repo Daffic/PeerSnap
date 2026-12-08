@@ -3,12 +3,14 @@ package de.daffic.peersnap.service
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
+import de.daffic.peersnap.MainActivity
 import de.daffic.peersnap.PeerSnapApp
 import de.daffic.peersnap.messaging.FlushLoop
 import de.daffic.peersnap.network.NetworkMonitor
@@ -43,6 +45,18 @@ class MessagingService : Service() {
 
     private suspend fun observeSession() {
         val session = (application as PeerSnapApp).session
+        // Nach einem Neustart ist die Session gesperrt: erst versuchen zu entsperren (klappt direkt nach der
+        // Displayentsperrung), sonst zum Entsperren auffordern. Idempotent, wenn die App schon entsperrt ist.
+        Log.i(TAG, "Dienst gestartet, Session: ${session.state.value::class.simpleName}")
+        if (session.state.value == SessionState.Locked) session.unlock()
+        val current = session.state.value
+        Log.i(TAG, "Nach Entsperrversuch: ${current::class.simpleName}")
+        if (current !is SessionState.Unlocked) {
+            if (ServiceStartPolicy.after(current) == ServiceStart.PROMPT_UNLOCK) showUnlockPrompt()
+            stopSelf()
+            return
+        }
+        getSystemService(NotificationManager::class.java).cancel(NotificationContent.UNLOCK_NOTIFICATION_ID)
         session.state.collectLatest { state ->
             if (state is SessionState.Unlocked) {
                 runOutbox(state)
@@ -71,6 +85,27 @@ class MessagingService : Service() {
         super.onDestroy()
     }
 
+    private fun showUnlockPrompt() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return
+        manager.createNotificationChannel(
+            NotificationChannel(UNLOCK_CHANNEL_ID, "Entsperren", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val text = NotificationContent.unlockPrompt()
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        manager.notify(
+            NotificationContent.UNLOCK_NOTIFICATION_ID,
+            Notification.Builder(this, UNLOCK_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle(text.title).setContentText(text.text)
+                .setContentIntent(open).setAutoCancel(true)
+                .build(),
+        )
+    }
+
     private fun buildNotification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
@@ -87,6 +122,7 @@ class MessagingService : Service() {
     companion object {
         private const val TAG = "MessagingService"
         private const val CHANNEL_ID = "service"
+        private const val UNLOCK_CHANNEL_ID = "unlock"
         private const val NOTIFICATION_ID = NotificationContent.SERVICE_NOTIFICATION_ID
         private const val FLUSH_INTERVAL_MS = 30_000L
 

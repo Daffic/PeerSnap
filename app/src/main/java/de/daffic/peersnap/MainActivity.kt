@@ -1,6 +1,8 @@
 package de.daffic.peersnap
 
 import android.Manifest
+import android.app.NotificationManager
+import de.daffic.peersnap.notification.NotificationContent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
@@ -80,6 +82,7 @@ class MainActivity : FragmentActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        getSystemService(NotificationManager::class.java).cancel(NotificationContent.UNLOCK_NOTIFICATION_ID)
         MessagingService.start(this)
     }
 
