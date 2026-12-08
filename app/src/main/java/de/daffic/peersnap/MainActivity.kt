@@ -1,48 +1,116 @@
 package de.daffic.peersnap
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
+import de.daffic.peersnap.session.AppSession
+import de.daffic.peersnap.session.SessionState
 import de.daffic.peersnap.ui.theme.PeerSnapTheme
+import kotlinx.coroutines.launch
 import uniffi.peersnap_core.hello
 
-class MainActivity : ComponentActivity() {
+// Platzhalter-UI für Paket 2: zeigt nur den Entsperr-Ablauf. Echte Screens kommen in Paket 8.
+class MainActivity : FragmentActivity() {
+    private val session: AppSession get() = (application as PeerSnapApp).session
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             PeerSnapTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
+                Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+                    val state by session.state.collectAsState()
+                    GateScreen(
+                        state = state,
+                        onUnlock = ::showAuthPrompt,
+                        onReset = { lifecycleScope.launch { session.reset() } },
+                        modifier = Modifier.padding(padding),
                     )
                 }
             }
         }
+        lifecycleScope.launch {
+            session.unlock()
+            if (session.state.value == SessionState.AuthRequired) showAuthPrompt()
+        }
+    }
+
+    private fun showAuthPrompt() {
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("PeerSnap entsperren")
+            .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+            .build()
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                lifecycleScope.launch { session.unlock() }
+            }
+        }
+        BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback).authenticate(info)
     }
 }
 
 @Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = hello(name),
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    PeerSnapTheme {
-        Greeting("Android")
+private fun GateScreen(
+    state: SessionState,
+    onUnlock: () -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        when (state) {
+            SessionState.Locked -> Text("Wird entsperrt …")
+            SessionState.AuthRequired -> {
+                Text("PeerSnap ist gesperrt.")
+                Button(onClick = onUnlock) { Text("Entsperren") }
+            }
+            SessionState.DeviceNotSecure ->
+                Text("Bitte richte zuerst eine Displaysperre (PIN, Muster oder Passwort) ein.")
+            SessionState.KeyInvalidated, SessionState.Corrupted -> {
+                var confirm by remember { mutableStateOf(false) }
+                Text("Die lokalen Daten sind nicht mehr lesbar (z. B. weil die Displaysperre entfernt wurde).")
+                Button(onClick = { confirm = true }) { Text("Zurücksetzen") }
+                if (confirm) {
+                    AlertDialog(
+                        onDismissRequest = { confirm = false },
+                        title = { Text("Alles löschen?") },
+                        text = { Text("Kontakte und Nachrichten gehen unwiederbringlich verloren.") },
+                        confirmButton = { TextButton(onClick = { confirm = false; onReset() }) { Text("Löschen") } },
+                        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Abbrechen") } },
+                    )
+                }
+            }
+            is SessionState.Unlocked -> {
+                Text("Entsperrt.")
+                Text(hello("PeerSnap"))
+            }
+        }
     }
 }

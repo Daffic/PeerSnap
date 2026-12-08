@@ -15,6 +15,7 @@ sqlcipher = "4.21.0"
 sqlite = "2.7.1"
 work = "2.12.0"
 tink = "1.24.0"
+biometric = "1.4.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -44,6 +45,8 @@ work-runtime = { group = "androidx.work", name = "work-runtime-ktx", version.ref
 work-testing = { group = "androidx.work", name = "work-testing", version.ref = "work" }
 
 tink = { group = "com.google.crypto.tink", name = "tink-android", version.ref = "tink" }
+
+androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 
 [plugins]
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

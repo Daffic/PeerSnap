@@ -54,6 +54,7 @@ dependencies {
     implementation(libs.androidx.sqlite)
     implementation(libs.work.runtime)
     implementation(libs.tink)
+    implementation(libs.androidx.biometric)
     testImplementation(libs.junit)
     androidTestImplementation(libs.work.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))
