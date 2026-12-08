@@ -46,6 +46,17 @@ Resume: Der Sender merkt sich den zuletzt bestätigten Offset. Chunks mit bereit
 5. Aufnahme: CameraX (Foto, Video max. 60 s), Galerie-Import mit Kennzeichnung
 6. Ansicht: Einmal + ein Replay, Wiedergabe ohne Klartextdatei, FLAG_SECURE
 
+## Paket 8: UI (Teilschritte)
+
+Design: modern, schlicht, Glas-Optik (Unschärfe + Tönung + heller Rand, Haze), Referenz Snapchat/Apple. Dunkel als Hauptmodus, eigene Farben statt Dynamic Color. Animationen: federnde Druck-Effekte, Slide/Fade zwischen Screens, `animateItem` in Listen.
+
+1. Fundament: Theme, Glas-Modifier, Shell mit Tabs (Chats, Einstellungen), Chatliste, Chat mit Blasen, Pairing-Sheet (Auswahl NFC/QR) — erledigt
+2. QR-Pairing: eigenen Key als QR zeigen, scannen (CameraX + ZXing), Alias vergeben
+3. Einstellungen ausbauen: Standard-Timer pro Chat, Kontaktdetails (Notizfeld), Postausgang-Ansicht
+4. Feinschliff: Animationen, Leerzustände, Tablet/Querformat, Zugänglichkeit; Drehen der Medienansicht
+
+Regel: Eingehende Nachrichten, die 30 Tage ungeöffnet bleiben, werden verworfen (Empfänger wie Sender).
+
 ## Hintergrundbetrieb (Paket 5)
 
 - Foreground Service mit Typ `remoteMessaging` (Android 14+; im Gegensatz zu `dataSync` ohne Laufzeitlimit), dauerhafte Notification.
@@ -57,3 +68,6 @@ Resume: Der Sender merkt sich den zuletzt bestätigten Offset. Chunks mit bereit
 
 - FLAG_SECURE verhindert kein Abfotografieren des Bildschirms.
 - Auf gerooteten Geräten sind Medien nicht vollständig vor Kopieren schützbar.
+
+## Vermerke für später
+- Benachrichtigungen über neue nachrichten sind auch in den "Stummen" benachrichtigungen und werden dem nutzer nicht direkt angezeigt. er sieht sie erst wenn er im benachtichtigungsmenü nachsieht

@@ -39,7 +39,6 @@ fun SettingsSection() {
     var showSender by remember { mutableStateOf(settings.showSenderInNotifications) }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Einstellungen", style = MaterialTheme.typography.labelMedium)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Absender in Benachrichtigung zeigen", Modifier.weight(1f))
             Switch(checked = showSender, onCheckedChange = { showSender = it; settings.showSenderInNotifications = it })

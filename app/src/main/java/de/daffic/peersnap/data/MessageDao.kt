@@ -20,6 +20,10 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE contactId = :contactId AND direction = :direction AND messageId = :messageId")
     suspend fun getByMessageId(contactId: Long, direction: Direction, messageId: String): Message?
 
+    /** Alle Nachrichten, für die Chatliste (Vorschau, ungelesen). */
+    @Query("SELECT * FROM messages ORDER BY createdAt, id")
+    fun observeAll(): Flow<List<Message>>
+
     @Query("SELECT * FROM messages WHERE contactId = :contactId ORDER BY createdAt, id")
     fun observeChat(contactId: Long): Flow<List<Message>>
 

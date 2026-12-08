@@ -1,0 +1,242 @@
+package de.daffic.peersnap.ui.shell
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import de.daffic.peersnap.chats.ChatBubbles
+import de.daffic.peersnap.chats.ChatSummaries
+import de.daffic.peersnap.contacts.ContactService
+import de.daffic.peersnap.data.Direction
+import de.daffic.peersnap.data.MediaSource
+import de.daffic.peersnap.data.MessageType
+import de.daffic.peersnap.media.MediaSender
+import de.daffic.peersnap.media.MediaViewer
+import de.daffic.peersnap.media.ViewableMedia
+import de.daffic.peersnap.network.NetworkMonitor
+import de.daffic.peersnap.network.NetworkStatus
+import de.daffic.peersnap.pairing.NfcAvailability
+import de.daffic.peersnap.session.SessionState
+import de.daffic.peersnap.ui.CaptureScreen
+import de.daffic.peersnap.ui.MediaViewerScreen
+import de.daffic.peersnap.ui.PairingSection
+import de.daffic.peersnap.ui.chats.ChatListScreen
+import de.daffic.peersnap.ui.chats.ChatScreen
+import de.daffic.peersnap.ui.copyToClipboard
+import de.daffic.peersnap.ui.describe
+import de.daffic.peersnap.ui.glass.GlassHost
+import de.daffic.peersnap.ui.glass.glass
+import de.daffic.peersnap.ui.pairing.PairingChoice
+import de.daffic.peersnap.ui.settings.SettingsScreen
+import java.io.File
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private enum class PairStage { CHOOSE, NFC, QR }
+
+/** Oberste Ebene für den entsperrten Zustand: Tabs (Chats, Einstellungen), Chat, Pairing, Kamera, Medienansicht. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
+@Composable
+fun AppShell(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val db = state.db
+    val messenger = state.messenger
+    val scope = rememberCoroutineScope()
+    val contactService = remember(state) { ContactService(db, state.node) }
+    val mediaSender = remember(state) { MediaSender(context, messenger, File(context.cacheDir, "media-tmp")) }
+    val viewer = remember(state) { MediaViewer(db) }
+
+    val contacts by db.contactDao().observeAll().collectAsState(emptyList())
+    val messages by db.messageDao().observeAll().collectAsState(emptyList())
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(5_000); now = System.currentTimeMillis() } }
+
+    var tab by rememberSaveable { mutableStateOf(Tab.CHATS) }
+    var openChatId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pairing by rememberSaveable { mutableStateOf(false) }
+    var capturing by rememberSaveable { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<ViewableMedia?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(error) { if (error != null) { delay(4_000); error = null } }
+
+    val monitor = remember { NetworkMonitor(context) }
+    DisposableEffect(monitor) { monitor.start(); onDispose { monitor.stop() } }
+    val network by monitor.status.collectAsState()
+
+    val summaries by remember { derivedStateOf { ChatSummaries.build(contacts, messages, now) } }
+    val openContact = contacts.firstOrNull { it.id == openChatId }
+
+    fun enqueue(contactId: Long, work: suspend () -> Unit) {
+        busy = true
+        scope.launch {
+            error = runCatching { work(); messenger.flush(onlyContact = contactId) }.exceptionOrNull()?.let(::describe)
+            busy = false
+        }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val id = openChatId
+        if (uri != null && id != null) enqueue(id) { mediaSender.enqueuePicked(id, uri) }
+    }
+
+    BackHandler(enabled = viewing == null && !capturing && openChatId != null) { openChatId = null }
+
+    // Ungeöffneten Text als geöffnet markieren, solange der Chat sichtbar ist (auch für neu eintreffende).
+    val unopenedText = openChatId?.let { id ->
+        messages.count { it.contactId == id && it.direction == Direction.INCOMING && it.type == MessageType.TEXT && it.openedAt == null }
+    } ?: 0
+    LaunchedEffect(openChatId, unopenedText) { openChatId?.let { if (unopenedText > 0) messenger.markChatOpened(it) } }
+
+    Box(modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = openContact?.id,
+            transitionSpec = {
+                if (targetState != null) {
+                    (slideInHorizontally(spring(stiffness = 400f)) { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
+                } else {
+                    (slideInHorizontally(spring(stiffness = 400f)) { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+                }
+            },
+            label = "route",
+        ) { chatId ->
+            val contact = contacts.firstOrNull { it.id == chatId }
+            if (contact != null) {
+                val bubbles = remember(messages, now, contact.id) { ChatBubbles.build(messages.filter { it.contactId == contact.id }, now) }
+                ChatScreen(
+                    alias = contact.alias,
+                    contactKey = contact.publicKey,
+                    bubbles = bubbles,
+                    busy = busy,
+                    onBack = { openChatId = null },
+                    onSend = { text -> scope.launch { error = runCatching { messenger.sendText(contact.id, text) }.exceptionOrNull()?.let(::describe) } },
+                    onCamera = { capturing = true },
+                    onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                    onMedia = { id ->
+                        scope.launch {
+                            val opened = viewer.open(id)
+                            if (opened == null) {
+                                error = "Nicht mehr ansehbar."
+                            } else {
+                                viewing = opened
+                                messenger.flush(onlyContact = contact.id) // sendet die Öffnungsbestätigung
+                            }
+                        }
+                    },
+                    onDeleteContact = { scope.launch { contactService.remove(contact.id); openChatId = null } },
+                )
+            } else {
+                GlassHost(
+                    overlay = { TabBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter)) },
+                    body = {
+                        AnimatedContent(tab, transitionSpec = { fadeIn(spring(stiffness = 300f)) + scaleIn(initialScale = 0.96f) togetherWith fadeOut() + scaleOut(targetScale = 0.96f) }, label = "tab") { current ->
+                            when (current) {
+                                Tab.CHATS -> ChatListScreen(summaries, now, onOpen = { openChatId = it }, onPair = { pairing = true })
+                                Tab.SETTINGS -> SettingsScreen(state.node.publicKey(), onCopyKey = { copyToClipboard(context, "PeerSnap-Key", state.node.publicKey()) })
+                            }
+                        }
+                    },
+                )
+            }
+        }
+
+        // Hinweise oben: Netzwerkstatus und Fehler
+        Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp, start = 16.dp, end = 16.dp)) {
+            val banner = when (network) {
+                NetworkStatus.BLOCKED -> "Netzzugriff für die App gesperrt. Einstellungen → Apps → PeerSnap → Netzwerkzugriff erlauben."
+                NetworkStatus.OFFLINE -> "Kein Netzwerk. Nachrichten werden später gesendet."
+                NetworkStatus.ONLINE -> null
+            }
+            Toast(error ?: banner, isError = error != null || network == NetworkStatus.BLOCKED)
+        }
+
+        if (pairing) {
+            var stage by rememberSaveable { mutableStateOf(PairStage.CHOOSE) }
+            ModalBottomSheet(onDismissRequest = { pairing = false; stage = PairStage.CHOOSE }, containerColor = MaterialTheme.colorScheme.surface) {
+                when (stage) {
+                    PairStage.CHOOSE -> PairingChoice(NfcAvailability.of(context) != NfcAvailability.UNSUPPORTED, onNfc = { stage = PairStage.NFC }, onQr = { stage = PairStage.QR })
+                    PairStage.NFC -> Box(Modifier.padding(20.dp)) {
+                        PairingSection(state.node.publicKey(), contacts) { key, alias -> runCatching { contactService.add(key, alias, verified = true) }.exceptionOrNull()?.let(::describe) }
+                    }
+                    PairStage.QR -> Box(Modifier.padding(20.dp)) { Text("QR-Code folgt im nächsten Schritt.") }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            capturing && openContact != null,
+            enter = slideInVertically(spring(stiffness = 400f)) { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            openContact?.let { c ->
+                CaptureScreen(
+                    outputDir = File(context.cacheDir, "media-tmp"),
+                    onCaptured = { cap ->
+                        capturing = false
+                        enqueue(c.id) {
+                            if (cap.isVideo) mediaSender.enqueueVideo(c.id, cap.uri, MediaSource.CAMERA, deleteInput = true)
+                            else mediaSender.enqueueImage(c.id, cap.uri, MediaSource.CAMERA, deleteInput = true)
+                        }
+                    },
+                    onClose = { capturing = false },
+                )
+            }
+        }
+
+        viewing?.let { v ->
+            state.mediaStore?.let { store ->
+                MediaViewerScreen(v, store, System::currentTimeMillis, onClose = { scope.launch { viewer.close(v.message.id) }; viewing = null })
+            }
+        }
+    }
+}
+
+@Composable
+private fun Toast(text: String?, isError: Boolean) {
+    AnimatedVisibility(text != null, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
+        Text(
+            text.orEmpty(),
+            Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}

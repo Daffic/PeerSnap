@@ -38,7 +38,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import de.daffic.peersnap.session.AppSession
 import de.daffic.peersnap.session.SessionState
-import de.daffic.peersnap.ui.DebugScreen
+import de.daffic.peersnap.ui.shell.AppShell
 import de.daffic.peersnap.ui.theme.PeerSnapTheme
 import kotlinx.coroutines.launch
 
@@ -55,11 +55,11 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             PeerSnapTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
-                    val state by session.state.collectAsState()
-                    when (val current = state) {
-                        is SessionState.Unlocked -> DebugScreen(current, Modifier.padding(padding))
-                        else -> GateScreen(
+                val state by session.state.collectAsState()
+                when (val current = state) {
+                    is SessionState.Unlocked -> AppShell(current)
+                    else -> Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+                        GateScreen(
                             state = current,
                             onUnlock = ::showAuthPrompt,
                             onReset = { lifecycleScope.launch { session.reset() } },
