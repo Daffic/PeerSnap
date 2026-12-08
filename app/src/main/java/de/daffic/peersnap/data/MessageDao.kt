@@ -38,11 +38,16 @@ interface MessageDao {
         """
         SELECT * FROM messages WHERE
           (direction = 'OUTGOING' AND status = 'PENDING' AND createdAt + :outboxMaxAge <= :now)
+          OR (direction = 'INCOMING' AND openedAt IS NULL AND createdAt + :unopenedMaxAge <= :now)
           OR (NOT (direction = 'OUTGOING' AND status = 'PENDING')
               AND openedAt IS NOT NULL AND openedAt + ttlMillis <= :now)
         """,
     )
-    suspend fun getExpired(now: Long, outboxMaxAge: Long = MessagePolicy.OUTBOX_MAX_AGE_MILLIS): List<Message>
+    suspend fun getExpired(
+        now: Long,
+        outboxMaxAge: Long = MessagePolicy.OUTBOX_MAX_AGE_MILLIS,
+        unopenedMaxAge: Long = MessagePolicy.UNOPENED_MAX_AGE_MILLIS,
+    ): List<Message>
 
     /** Setzt nur den Status, damit ein parallel eingetroffenes Receipt (openedAt) nicht überschrieben wird. */
     @Query("UPDATE messages SET status = 'DELIVERED' WHERE id = :id")

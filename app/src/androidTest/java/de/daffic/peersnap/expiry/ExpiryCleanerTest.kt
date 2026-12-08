@@ -92,8 +92,8 @@ class ExpiryCleanerTest {
         assertFalse(bad.exists())
     }
 
-    @Test fun neverOpenedIncoming_isUntouched() = runBlocking {
-        val id = dao.insert(expiredText().copy(openedAt = null))
+    @Test fun recentNeverOpenedIncoming_isUntouched() = runBlocking {
+        val id = dao.insert(expiredText().copy(openedAt = null, createdAt = now - 1000))
         assertEquals(0, cleaner().run(now))
         assertNotNull(dao.getById(id))
     }
@@ -134,5 +134,21 @@ class ExpiryCleanerTest {
         assertEquals(1, cleaner(spy).run(now))
         assertNull(dao.getById(id))
         assertTrue(calls.all { it.isEmpty() })
+    }
+
+    @Test fun unopenedIncomingMedia_olderThan30Days_isShredded_andRemoved() = runBlocking {
+        val f = mediaFile("old.bin")
+        val old = dao.insert(
+            DbTestUtil.message(cid, Direction.INCOMING, MessageStatus.RECEIVED, createdAt = now - MessagePolicy.UNOPENED_MAX_AGE_MILLIS)
+                .copy(type = MessageType.VIDEO, content = f.path, fileKey = "k"),
+        )
+        val young = dao.insert(
+            DbTestUtil.message(cid, Direction.INCOMING, MessageStatus.RECEIVED, createdAt = now - MessagePolicy.UNOPENED_MAX_AGE_MILLIS + 1)
+                .copy(type = MessageType.VIDEO, content = mediaFile("young.bin").path, fileKey = "k"),
+        )
+        assertEquals(1, cleaner().run(now))
+        assertFalse(f.exists())
+        assertNull(dao.getById(old))
+        assertNotNull(dao.getById(young))
     }
 }

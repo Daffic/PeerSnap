@@ -5,6 +5,9 @@ object MessagePolicy {
     const val DEFAULT_TTL_MILLIS = 24 * 60 * 60 * 1000L
     const val OUTBOX_MAX_AGE_MILLIS = 30 * 24 * 60 * 60 * 1000L
 
+    /** Eingehende Nachrichten, die nie geöffnet werden, werden nach dieser Zeit verworfen (Timer startet erst beim Öffnen). */
+    const val UNOPENED_MAX_AGE_MILLIS = 30 * 24 * 60 * 60 * 1000L
+
     /** Erlaubte Ansichten bei Medien: erste Ansicht + ein Replay. */
     const val MAX_MEDIA_VIEWS = 2
 
@@ -13,6 +16,9 @@ object MessagePolicy {
     fun isExpired(m: Message, now: Long): Boolean {
         if (m.direction == Direction.OUTGOING && m.status == MessageStatus.PENDING) {
             return now >= m.createdAt + OUTBOX_MAX_AGE_MILLIS
+        }
+        if (m.direction == Direction.INCOMING && m.openedAt == null) {
+            return now >= m.createdAt + UNOPENED_MAX_AGE_MILLIS
         }
         val expiresAt = expiresAt(m) ?: return false
         return now >= expiresAt

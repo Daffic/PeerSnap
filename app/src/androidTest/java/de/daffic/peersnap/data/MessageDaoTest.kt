@@ -99,7 +99,11 @@ class MessageDaoTest {
             m(openedAt = now - 999, ttl = 1000, status = MessageStatus.DELIVERED),        // knapp nicht abgelaufen
             m(openedAt = now - 1000, ttl = 1000, status = MessageStatus.DELIVERED),       // genau abgelaufen
             m(direction = Direction.INCOMING, status = MessageStatus.RECEIVED, openedAt = now - 5000, ttl = 1000),
-            m(direction = Direction.INCOMING, status = MessageStatus.RECEIVED),           // eingehend, ungeöffnet
+            m(direction = Direction.INCOMING, status = MessageStatus.RECEIVED),           // eingehend, ungeöffnet, uralt
+            m(direction = Direction.INCOMING, status = MessageStatus.RECEIVED, createdAt = now - MessagePolicy.UNOPENED_MAX_AGE_MILLIS + 1),
+            m(direction = Direction.INCOMING, status = MessageStatus.RECEIVED, createdAt = now - MessagePolicy.UNOPENED_MAX_AGE_MILLIS),
+            m(direction = Direction.INCOMING, status = MessageStatus.RECEIVED, createdAt = now - MessagePolicy.UNOPENED_MAX_AGE_MILLIS - 9, openedAt = now - 1, ttl = 1_000_000), // geöffnet: nur TTL zählt
+            m(direction = Direction.OUTGOING, status = MessageStatus.DELIVERED, createdAt = now - MessagePolicy.UNOPENED_MAX_AGE_MILLIS - 9), // ausgehend zugestellt: nie
             m(createdAt = now - outbox + 1),                                              // Outbox knapp jung
             m(createdAt = now - outbox),                                                  // Outbox genau alt
             m(createdAt = now - outbox - 5),                                              // Outbox alt

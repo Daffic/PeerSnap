@@ -45,8 +45,28 @@ class MessagePolicyTest {
 
     // --- isExpired ---
 
-    @Test fun neverOpened_incoming_neverExpires() {
-        assertFalse(MessagePolicy.isExpired(incoming(), now = t0 + 1000 * day))
+    @Test fun neverOpened_incoming_notExpired_justBeforeLimit() {
+        assertFalse(MessagePolicy.isExpired(incoming(), now = t0 + MessagePolicy.UNOPENED_MAX_AGE_MILLIS - 1))
+    }
+
+    @Test fun neverOpened_incoming_expired_atLimit_andAfter() {
+        assertTrue(MessagePolicy.isExpired(incoming(), now = t0 + MessagePolicy.UNOPENED_MAX_AGE_MILLIS))
+        assertTrue(MessagePolicy.isExpired(incoming(), now = t0 + 1000 * day))
+    }
+
+    @Test fun unopenedLimit_isThirtyDays() {
+        assertEquals(30 * day, MessagePolicy.UNOPENED_MAX_AGE_MILLIS)
+    }
+
+    @Test fun opened_incoming_followsTtl_notTheUnopenedLimit() {
+        val m = incoming(openedAt = t0 + 30 * day - 1) // geöffnet kurz vor dem Limit, TTL 1 Tag
+        assertFalse(MessagePolicy.isExpired(m, now = t0 + 30 * day + 1))
+        assertFalse(MessagePolicy.isExpired(m, now = t0 + 31 * day - 2))
+        assertTrue(MessagePolicy.isExpired(m, now = t0 + 31 * day - 1))
+    }
+
+    @Test fun neverOpened_incoming_cannotBeViewed_afterLimit() {
+        assertEquals(null, MessagePolicy.open(incoming(), now = t0 + MessagePolicy.UNOPENED_MAX_AGE_MILLIS))
     }
 
     @Test fun opened_notExpired_beforeTtl() {
