@@ -13,5 +13,7 @@ class PeerSnapApp : Application() {
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(AppForeground)
+        // Reste unverschlüsselter Aufnahmen aus einem abgebrochenen Vorgang (Prozess-Tod) entfernen.
+        java.io.File(cacheDir, "media-tmp").deleteRecursively()
     }
 }

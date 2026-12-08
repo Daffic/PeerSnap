@@ -3,6 +3,9 @@ package de.daffic.peersnap.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,13 +41,16 @@ import de.daffic.peersnap.contacts.ContactService
 import de.daffic.peersnap.contacts.DuplicateContactException
 import de.daffic.peersnap.data.Contact
 import de.daffic.peersnap.data.Direction
+import de.daffic.peersnap.data.MediaSource
 import de.daffic.peersnap.data.Message
 import de.daffic.peersnap.data.MessagePolicy
 import de.daffic.peersnap.data.MessageStatus
 import de.daffic.peersnap.data.MessageType
+import de.daffic.peersnap.media.MediaSender
 import de.daffic.peersnap.network.NetworkMonitor
 import de.daffic.peersnap.network.NetworkStatus
 import de.daffic.peersnap.session.SessionState
+import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uniffi.peersnap_core.CoreException
@@ -72,6 +78,38 @@ fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
         onDispose { monitor.stop() }
     }
     val network by monitor.status.collectAsState()
+
+    val mediaSender = remember(state) { MediaSender(context, messenger, File(context.cacheDir, "media-tmp")) }
+    var capturing by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    // Komprimieren dauert (v. a. Video): währenddessen Knöpfe sperren, danach sofort einen Sendeversuch starten.
+    fun enqueue(contactId: Long, work: suspend () -> Unit) {
+        busy = true
+        scope.launch {
+            error = runCatching { work(); messenger.flush(onlyContact = contactId) }.exceptionOrNull()?.let(::describe)
+            busy = false
+        }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val id = selectedId
+        if (uri != null && id != null) enqueue(id) { mediaSender.enqueuePicked(id, uri) }
+    }
+
+    if (capturing && selected != null) {
+        CaptureScreen(
+            outputDir = File(context.cacheDir, "media-tmp"),
+            onCaptured = { c ->
+                capturing = false
+                enqueue(selected.id) {
+                    if (c.isVideo) mediaSender.enqueueVideo(selected.id, c.uri, MediaSource.CAMERA, deleteInput = true)
+                    else mediaSender.enqueueImage(selected.id, c.uri, MediaSource.CAMERA, deleteInput = true)
+                }
+            },
+            onClose = { capturing = false },
+            modifier = modifier,
+        )
+        return
+    }
 
     // Den Postausgang treibt der MessagingService (Foreground-Service).
 
@@ -123,6 +161,9 @@ fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                 onSend = { text -> scope.launch { error = runCatching { messenger.sendText(selected.id, text) }.exceptionOrNull()?.let(::describe) } },
                 onDelete = { scope.launch { contactService.remove(selected.id); selectedId = null } },
                 onViewed = { messenger.markChatOpened(selected.id) },
+                busy = busy,
+                onCamera = { capturing = true },
+                onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             )
         }
     }
@@ -147,6 +188,9 @@ private fun Chat(
     onSend: (String) -> Unit,
     onDelete: () -> Unit,
     onViewed: suspend () -> Unit,
+    busy: Boolean,
+    onCamera: () -> Unit,
+    onPick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val messages by db.messageDao().observeChat(contact.id).collectAsState(emptyList())
@@ -167,23 +211,35 @@ private fun Chat(
             items(messages.filterNot { MessagePolicy.isExpired(it, now) }, key = { it.id }) { Text(line(it, contact.alias)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onCamera, enabled = !busy) { Text("Kamera") }
+            TextButton(onClick = onPick, enabled = !busy) { Text("Galerie") }
+            if (busy) Text("Wird verarbeitet…", style = MaterialTheme.typography.bodySmall)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(input, { input = it }, label = { Text("Nachricht") }, modifier = Modifier.weight(1f))
             Button(onClick = { onSend(input); input = "" }, enabled = input.isNotBlank()) { Text("Senden") }
         }
     }
 }
 
-private fun line(m: Message, alias: String): String =
-    if (m.direction == Direction.OUTGOING) {
+private fun line(m: Message, alias: String): String {
+    // Medien haben nur einen Pfad als Inhalt: stattdessen Art und Herkunft anzeigen.
+    val body = when (m.type) {
+        MessageType.TEXT -> m.content
+        MessageType.IMAGE -> "[Bild${if (m.source == MediaSource.GALLERY) ", aus Galerie" else ""}]"
+        MessageType.VIDEO -> "[Video${if (m.source == MediaSource.GALLERY) ", aus Galerie" else ""}]"
+    }
+    return if (m.direction == Direction.OUTGOING) {
         val state = when {
             m.openedAt != null -> "gelesen"
             m.status == MessageStatus.DELIVERED -> "zugestellt"
             else -> "wartet (${m.retryCount} Versuche)"
         }
-        "Ich: ${m.content}  [$state]"
+        "Ich: $body  [$state]"
     } else {
-        "$alias: ${m.content}"
+        "$alias: $body"
     }
+}
 
 private fun describe(e: Throwable): String = when (e) {
     is DuplicateContactException -> "Dieser Kontakt existiert bereits."
