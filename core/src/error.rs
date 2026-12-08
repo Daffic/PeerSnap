@@ -9,6 +9,8 @@ pub enum CoreError {
     InvalidAddress(String),
     #[error("Nachricht zu groß (max {max} Bytes)")]
     TooLarge { max: u64 },
+    #[error("Absender/Empfänger ist kein gekoppelter Kontakt")]
+    NotAContact,
     #[error("Kontakt nicht erreichbar")]
     Offline,
     #[error("Kontakt hat die Nachricht abgelehnt")]
