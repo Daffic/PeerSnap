@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "6f05e7a5104bd7cda930f54d0f852bab",
+    "identityHash": "0d2ec4468dde0e468ea933ca066d6ba6",
     "entities": [
       {
         "tableName": "contacts",
@@ -64,7 +64,7 @@
       },
       {
         "tableName": "messages",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `contactId` INTEGER NOT NULL, `direction` TEXT NOT NULL, `type` TEXT NOT NULL, `source` TEXT, `status` TEXT NOT NULL, `content` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `openedAt` INTEGER, `ttlMillis` INTEGER NOT NULL, `viewCount` INTEGER NOT NULL, `retryCount` INTEGER NOT NULL, `lastAttemptAt` INTEGER, FOREIGN KEY(`contactId`) REFERENCES `contacts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `contactId` INTEGER NOT NULL, `direction` TEXT NOT NULL, `type` TEXT NOT NULL, `source` TEXT, `status` TEXT NOT NULL, `content` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `openedAt` INTEGER, `ttlMillis` INTEGER NOT NULL, `viewCount` INTEGER NOT NULL, `retryCount` INTEGER NOT NULL, `lastAttemptAt` INTEGER, `fileKey` TEXT, FOREIGN KEY(`contactId`) REFERENCES `contacts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -140,6 +140,11 @@
             "fieldPath": "lastAttemptAt",
             "columnName": "lastAttemptAt",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fileKey",
+            "columnName": "fileKey",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -176,7 +181,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6f05e7a5104bd7cda930f54d0f852bab')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0d2ec4468dde0e468ea933ca066d6ba6')"
     ]
   }
 }

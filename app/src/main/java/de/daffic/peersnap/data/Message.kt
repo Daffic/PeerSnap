@@ -56,4 +56,6 @@ data class Message(
     val viewCount: Int = 0,
     val retryCount: Int = 0,
     val lastAttemptAt: Long? = null,
+    /** Hex-codierter 256-Bit-Schlüssel der verschlüsselten Mediendatei; null bei Text. Löschen der Zeile = Löschen des Schlüssels. */
+    val fileKey: String? = null,
 )

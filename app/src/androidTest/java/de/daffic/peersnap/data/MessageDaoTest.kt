@@ -36,7 +36,7 @@ class MessageDaoTest {
         val original = Message(
             contactId = cid, direction = Direction.INCOMING, type = MessageType.IMAGE,
             source = MediaSource.GALLERY, status = MessageStatus.RECEIVED, content = "/f/1",
-            createdAt = 10, openedAt = 20, ttlMillis = 30, viewCount = 1, retryCount = 2, lastAttemptAt = 40,
+            createdAt = 10, openedAt = 20, ttlMillis = 30, viewCount = 1, retryCount = 2, lastAttemptAt = 40, fileKey = "ab".repeat(32),
         )
         val id = msgs.insert(original)
         assertEquals(original.copy(id = id), msgs.getById(id))

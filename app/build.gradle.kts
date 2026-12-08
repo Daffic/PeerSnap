@@ -53,6 +53,7 @@ dependencies {
     implementation("${libs.sqlcipher.get()}@aar")
     implementation(libs.androidx.sqlite)
     implementation(libs.work.runtime)
+    implementation(libs.tink)
     testImplementation(libs.junit)
     androidTestImplementation(libs.work.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))
