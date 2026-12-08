@@ -13,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -166,5 +167,57 @@ class MessengerTest {
         val after = dbA.messageDao().getById(id)!!
         assertEquals(777L, after.openedAt)
         assertEquals(MessageStatus.DELIVERED, after.status)
+    }
+
+    // --- Öffnen und Receipts ---
+
+    private suspend fun aliceOnB() = dbB.contactDao().getByPublicKey(keyA)!!.id
+    private fun messengerB() = Messenger(dbB, nodeB!!, clock = { clockB.incrementAndGet() })
+
+    @Test fun markChatOpened_startsTimer_andSenderLearnsAboutIt() = runBlocking {
+        messenger.sendText(bobOnA, "Hallo Bob")
+        assertNull(chatA().single().openedAt)
+
+        assertEquals(1, messengerB().markChatOpened(aliceOnB()))
+
+        val atBob = chatB().single()
+        assertNotNull(atBob.openedAt)
+        assertNotNull(atBob.receiptSentAt)
+        val atAlice = chatA().single()
+        assertNotNull(atAlice.openedAt)
+        assertEquals(MessageStatus.DELIVERED, atAlice.status)
+    }
+
+    @Test fun markChatOpened_withNothingToOpen_returnsZero_andSendsNothing() = runBlocking {
+        messenger.sendText(bobOnA, "x")
+        val mB = messengerB()
+        assertEquals(1, mB.markChatOpened(aliceOnB()))
+        assertEquals(0, mB.markChatOpened(aliceOnB()))
+        // Bobs eigene ausgehende Nachrichten werden nie "geöffnet"
+        mB.sendText(aliceOnB(), "Antwort")
+        assertEquals(0, mB.markChatOpened(aliceOnB()))
+        assertNull(chatB().first { it.direction == Direction.OUTGOING }.openedAt)
+    }
+
+    @Test fun receipt_isRetried_whenSenderWasOffline_andNotSentTwice() = runBlocking {
+        messenger.sendText(bobOnA, "Hallo")
+        nodeA.shutdown()
+
+        val mB = messengerB()
+        assertEquals(1, mB.markChatOpened(aliceOnB()))
+        assertNotNull(chatB().single().openedAt)          // Timer läuft lokal sofort
+        assertNull(chatB().single().receiptSentAt)         // Receipt steht noch aus
+        assertEquals(1, dbB.messageDao().getUnsentReceipts().size)
+
+        nodeA = startNode(secretA, dbA, clockA)
+        nodeA.addContact(keyB)
+        connect()
+        mB.flush()
+
+        assertTrue(dbB.messageDao().getUnsentReceipts().isEmpty())
+        assertNotNull(chatA().single().openedAt)
+        val openedAtAlice = chatA().single().openedAt
+        mB.flush()
+        assertEquals(openedAtAlice, chatA().single().openedAt)
     }
 }

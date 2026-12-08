@@ -65,4 +65,6 @@ data class Message(
     val fileKey: String? = null,
     /** Ende-zu-Ende-ID aus dem Envelope (32 Hex-Zeichen); identisch bei Sender und Empfänger. */
     val messageId: String = MessageId.newHex(),
+    /** Eingehend: wann das OPENED-Receipt beim Sender angekommen ist; null = noch zu senden (oder nicht geöffnet). */
+    val receiptSentAt: Long? = null,
 )

@@ -72,4 +72,37 @@ class MigrationTest {
             ctx.deleteDatabase(name)
         }
     }
+
+    @Test fun migrate2To3_keepsRows_andLeavesReceiptSentAtNull() {
+        helper.createDatabase(name, 2).apply {
+            execSQL("INSERT INTO contacts (id, publicKey, alias, pairedAt, verified) VALUES (1, 'pk', 'A', 0, 1)")
+            execSQL(
+                "INSERT INTO messages (id, contactId, direction, type, status, content, createdAt, ttlMillis, viewCount, retryCount, messageId) " +
+                    "VALUES (1, 1, 'INCOMING', 'TEXT', 'RECEIVED', 'hi', 1, 1000, 0, 0, 'm1')",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 3, true, AppDatabase.MIGRATION_2_3)
+        db.query("SELECT content, receiptSentAt FROM messages").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("hi", c.getString(0))
+            assertTrue(c.isNull(1))
+        }
+    }
+
+    @Test fun migrate2To3_openedIncomingMessagesStillNeedReceipt() {
+        // Vor v3 wurden keine Receipts gesendet: geöffnete eingehende Nachrichten müssen sie nachholen.
+        helper.createDatabase(name, 2).apply {
+            execSQL("INSERT INTO contacts (id, publicKey, alias, pairedAt, verified) VALUES (1, 'pk', 'A', 0, 1)")
+            execSQL(
+                "INSERT INTO messages (id, contactId, direction, type, status, content, createdAt, openedAt, ttlMillis, viewCount, retryCount, messageId) " +
+                    "VALUES (1, 1, 'INCOMING', 'TEXT', 'RECEIVED', 'hi', 1, 5, 1000, 1, 0, 'm1')",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 3, true, AppDatabase.MIGRATION_2_3)
+        db.query("SELECT count(*) FROM messages WHERE receiptSentAt IS NULL AND openedAt IS NOT NULL").use { c ->
+            c.moveToFirst(); assertEquals(1, c.getInt(0))
+        }
+    }
 }

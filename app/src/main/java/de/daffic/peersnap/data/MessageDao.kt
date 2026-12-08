@@ -53,4 +53,15 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
+
+    /** Text gilt als geöffnet, sobald der Verlauf angezeigt wird. Setzt nur noch ungeöffnete eingehende Texte. */
+    @Query("UPDATE messages SET openedAt = :now WHERE contactId = :contactId AND direction = 'INCOMING' AND type = 'TEXT' AND openedAt IS NULL")
+    suspend fun openTextMessages(contactId: Long, now: Long): Int
+
+    /** Geöffnete eingehende Nachrichten, deren Receipt noch nicht beim Sender angekommen ist. */
+    @Query("SELECT * FROM messages WHERE direction = 'INCOMING' AND openedAt IS NOT NULL AND receiptSentAt IS NULL ORDER BY openedAt, id")
+    suspend fun getUnsentReceipts(): List<Message>
+
+    @Query("UPDATE messages SET receiptSentAt = :at WHERE id = :id")
+    suspend fun markReceiptSent(id: Long, at: Long)
 }

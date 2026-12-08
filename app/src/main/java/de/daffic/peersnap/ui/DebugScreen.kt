@@ -41,6 +41,7 @@ import de.daffic.peersnap.data.Direction
 import de.daffic.peersnap.data.Message
 import de.daffic.peersnap.data.MessagePolicy
 import de.daffic.peersnap.data.MessageStatus
+import de.daffic.peersnap.data.MessageType
 import de.daffic.peersnap.messaging.Messenger
 import de.daffic.peersnap.network.NetworkMonitor
 import de.daffic.peersnap.network.NetworkStatus
@@ -126,6 +127,7 @@ fun DebugScreen(state: SessionState.Unlocked, modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(0.65f),
                 onSend = { text -> scope.launch { error = runCatching { messenger.sendText(selected.id, text) }.exceptionOrNull()?.let(::describe) } },
                 onDelete = { scope.launch { contactService.remove(selected.id); selectedId = null } },
+                onViewed = { messenger.markChatOpened(selected.id) },
             )
         }
     }
@@ -149,9 +151,13 @@ private fun Chat(
     db: de.daffic.peersnap.data.AppDatabase,
     onSend: (String) -> Unit,
     onDelete: () -> Unit,
+    onViewed: suspend () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val messages by db.messageDao().observeChat(contact.id).collectAsState(emptyList())
+    // Text gilt als geöffnet, sobald der Verlauf sichtbar ist (auch für neu eintreffende Nachrichten).
+    val unopened = messages.count { it.direction == Direction.INCOMING && it.type == MessageType.TEXT && it.openedAt == null }
+    LaunchedEffect(contact.id, unopened) { if (unopened > 0) onViewed() }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(5_000) } }
     var input by rememberSaveable(contact.id) { mutableStateOf("") }

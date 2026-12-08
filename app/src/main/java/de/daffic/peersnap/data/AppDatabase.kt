@@ -8,7 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
-@Database(entities = [Contact::class, Message::class], version = 2)
+@Database(entities = [Contact::class, Message::class], version = 3)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun contactDao(): ContactDao
     abstract fun messageDao(): MessageDao
@@ -28,6 +28,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Fügt `receiptSentAt` hinzu. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Nullable: bereits geöffnete eingehende Nachrichten haben noch kein Receipt gesendet und holen es nach.
+                db.execSQL("ALTER TABLE messages ADD COLUMN receiptSentAt INTEGER")
+            }
+        }
+
         /**
          * Öffnet die mit [passphrase] verschlüsselte Datenbank.
          * [name] = null erzeugt eine In-Memory-DB (nur für Tests).
@@ -41,7 +49,7 @@ abstract class AppDatabase : RoomDatabase() {
             } else {
                 Room.databaseBuilder(app, AppDatabase::class.java, name)
             }
-            return builder.openHelperFactory(factory).addMigrations(MIGRATION_1_2).build()
+            return builder.openHelperFactory(factory).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
         }
     }
 }

@@ -12,6 +12,7 @@ import uniffi.peersnap_core.CoreException
 import uniffi.peersnap_core.Envelope
 import uniffi.peersnap_core.EnvelopeBody
 import uniffi.peersnap_core.Node
+import uniffi.peersnap_core.ReceiptKind
 import uniffi.peersnap_core.encodeEnvelope
 
 data class SendResult(val id: Long, val delivered: Boolean)
@@ -51,16 +52,31 @@ class Messenger(
         return SendResult(id, db.messageDao().getById(id)?.status == MessageStatus.DELIVERED)
     }
 
+    /**
+     * Markiert ungeöffnete eingehende Texte des Chats als geöffnet (Timer startet) und sendet die Receipts.
+     * Gibt die Zahl neu geöffneter Nachrichten zurück.
+     */
+    suspend fun markChatOpened(contactId: Long): Int {
+        val opened = db.messageDao().openTextMessages(contactId, clock())
+        flush(onlyContact = contactId)
+        return opened
+    }
+
     /** Stellt ausstehende Nachrichten zu. Gibt die Zahl der zugestellten zurück. */
     suspend fun flush(onlyContact: Long? = null): Int = flushLock.withLock {
         val now = clock()
         val queues = db.messageDao().getOutbox()
             .filter { onlyContact == null || it.contactId == onlyContact }
             .groupBy { it.contactId }
+        val receipts = db.messageDao().getUnsentReceipts()
+            .filter { onlyContact == null || it.contactId == onlyContact }
+            .groupBy { it.contactId }
         var delivered = 0
-        for ((contactId, queue) in queues) {
+        for (contactId in (queues.keys + receipts.keys)) {
             val contact = db.contactDao().getById(contactId) ?: continue
-            for (message in queue) {
+            // Receipts zuerst. Ist der Kontakt nicht erreichbar, spart das weitere Verbindungsversuche.
+            if (!sendReceipts(contact.publicKey, receipts[contactId].orEmpty())) continue
+            for (message in queues[contactId].orEmpty()) {
                 if (MessagePolicy.isExpired(message, now)) continue // der Cleaner entfernt sie
                 if (deliver(contact.publicKey, message)) {
                     db.messageDao().markDelivered(message.id)
@@ -72,6 +88,23 @@ class Messenger(
             }
         }
         delivered
+    }
+
+    /** Sendet die Receipts; false beim ersten Fehler (Kontakt offline). */
+    private suspend fun sendReceipts(peerKey: String, pending: List<Message>): Boolean {
+        for (m in pending) {
+            try {
+                val envelope = Envelope(
+                    MessageId.random(),
+                    EnvelopeBody.Receipt(MessageId.fromHex(m.messageId), ReceiptKind.OPENED),
+                )
+                node.send(peerKey, encodeEnvelope(envelope))
+            } catch (e: CoreException) {
+                return false
+            }
+            db.messageDao().markReceiptSent(m.id, clock())
+        }
+        return true
     }
 
     private suspend fun deliver(peerKey: String, m: Message): Boolean = try {
