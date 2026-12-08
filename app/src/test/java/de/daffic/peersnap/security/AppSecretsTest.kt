@@ -4,6 +4,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -38,5 +39,12 @@ class AppSecretsTest {
             override fun unwrap(blob: ByteArray) = blob
         }
         assertThrows(AuthRequiredException::class.java) { AppSecrets.load(store(locked)) }
+    }
+
+    @Test fun wipe_zeroesBothSecrets() {
+        val s = AppSecrets(ByteArray(32) { 7 }, ByteArray(32) { 9 })
+        s.wipe()
+        assertTrue(s.dbPassphrase.all { it == 0.toByte() })
+        assertTrue(s.identitySecret.all { it == 0.toByte() })
     }
 }
